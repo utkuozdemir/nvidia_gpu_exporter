@@ -165,7 +165,7 @@ tasks:
     desc: regenerate the chart README from the values.yaml comments
     cmds:
       # renovate: depName=jnorwood/helm-docs datasource=docker
-      - docker run --rm -u "$(id -u):$(id -g)" -v "$PWD":/helm-docs jnorwood/helm-docs:v1.14.2 --chart-search-root charts
+      - docker run --rm -u "$(id -u):$(id -g)" -v "$PWD":/helm-docs jnorwood/helm-docs:v1.15.0 --chart-search-root charts
 
   # builds one check stage; every check goes through here so the build
   # invocation exists in exactly one place
