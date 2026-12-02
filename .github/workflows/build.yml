@@ -44,7 +44,7 @@ jobs:
         uses: arduino/setup-task@c0bc642852239c2689f73f4ea6459c29405f3c52 # v3.0.0
         with:
           # renovate: depName=go-task/task datasource=github-releases
-          version: 3.54.0
+          version: 3.55.0
           repo-token: ${{ secrets.GITHUB_TOKEN }}
       # every linter, at the versions pinned in hack/dev.Dockerfile, in the same
       # containers a developer gets locally. Nothing is installed here, so CI
@@ -155,7 +155,7 @@ jobs:
       - name: Check that the chart README is current
         run: |
           # renovate: depName=jnorwood/helm-docs datasource=docker
-          docker run --rm -v "$(pwd):/helm-docs" -u "$(id -u)" jnorwood/helm-docs:v1.14.2
+          docker run --rm -v "$(pwd):/helm-docs" -u "$(id -u)" jnorwood/helm-docs:v1.15.1
           git diff --exit-code charts/
       - name: Create kind cluster
         uses: helm/kind-action@ea822c7bf1874f08e5a491df991c228edffc3376 # v1.15.2
