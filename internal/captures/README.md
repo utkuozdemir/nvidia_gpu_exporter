@@ -60,10 +60,14 @@ os / kernel / arch / load
 ```
 
 Captured sections: `nvidia-smi --version` and `-h`, the `--help-query-*` field
-lists, `-L`, `topo -m`, `nvlink -s`, and the derived query-gpu field list. Then,
-for each of the idle and load states: the default table, `-q`, the full
-`--query-gpu` CSV (exactly what the exporter parses), `--query-compute-apps`,
-`--query-accounted-apps`, `--query-retired-pages`, and `pmon` / `dmon`.
+lists, `-L`, `topo -m`, `nvlink -s`, the `vgpu` capability queries
+(`vgpu --help`, `-s -v`, `-c -v`, `-m`, `-sc`, `-ss`, `-ghm`), and the derived
+query-gpu field list. Then, for each of the idle and load states: the default
+table, `-q`, the full `--query-gpu` CSV (exactly what the exporter parses),
+`--query-compute-apps`, `--query-accounted-apps`, `--query-retired-pages`,
+`pmon` / `dmon`, and the `vgpu` state queries (`vgpu -q` and
+`vgpu --query-accounted-apps`, plus timeout-bounded `vgpu -u`, `vgpu -p`,
+`vgpu -es`, and `vgpu -fs` when the host has GPUs in vGPU mode).
 
 A failing command (a feature your card doesn't support) is kept too, with its
 non-zero status recorded on a trailing `# (exit code: N)` line that the fake
@@ -77,6 +81,10 @@ data, not the real value):
 
 - GPU UUID → `GPU-00000000-0000-0000-0000-000000000000`
 - MIG UUID → `MIG-00000000-0000-0000-0000-000000000000`
+- GRID vGPU UUID → `GRID-00000000-0000-0000-0000-000000000000`
+- Bare UUIDs (`vGPU UUID`, `MDEV UUID`, `VM UUID`, etc.) → `10000000-0000-0000-0000-000000000000`
+- Non-UUID `VM ID` → `1000`, `1001`, ...
+- `VM Name` → `vm-0`, `vm-1`, ...
 - Serial → `0000000000000`
 
 Left as-is, since they are not sensitive: PCI bus id, VBIOS version, model name,

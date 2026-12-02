@@ -32,10 +32,11 @@
 #   --no-mask          Do NOT mask identifiers. NOT recommended for public sharing.
 #   -h, --help         Show this help.
 #
-# Privacy: by default, identifiers that can fingerprint a machine (GPU UUID,
-# MIG UUID, serial) are replaced with format-preserving placeholders. Tests only
-# care about the shape of the data, not the real values. Please still skim the
-# file (especially process names) before sharing.
+# Privacy: by default, identifiers that can fingerprint a machine
+# (GPU/MIG/vGPU/MDEV UUIDs, VM IDs/names, serial) are replaced with
+# format-preserving placeholders. Tests only care about the shape of the data,
+# not the real values. Please still skim the file (especially process names)
+# before sharing.
 
 set -uo pipefail
 
@@ -105,8 +106,9 @@ cat << 'BANNER'
    * Runs a series of READ-ONLY `nvidia-smi` commands (queries, help, monitors).
      It never changes any GPU/system setting.
    * Writes ONE .txt file: a metadata header plus one section per command.
-   * By default, MASKS fingerprinting identifiers (GPU UUID, MIG UUID, serial)
-     with format-preserving placeholders. Pass --no-mask to keep raw values.
+   * By default, MASKS fingerprinting identifiers (GPU/MIG/vGPU/MDEV UUIDs,
+     VM IDs/names, serial) with format-preserving placeholders. Pass --no-mask
+     to keep raw values.
  Attach that file to a bug report, or commit it in a pull request.
 --------------------------------------------------------------------------------
 BANNER
@@ -188,6 +190,31 @@ section() {
   } >> "$OUTFILE"
 }
 
+# section_loop: run a looping nvidia-smi monitor under `timeout` and record its
+# output under the plain `$NVSMI <args>` command heading so fake-nvidia-smi can
+# replay it. Exit code 124 (timeout reached) is the normal stop condition and
+# is not recorded as an error.
+section_loop() {
+  local label="$1" secs="$2"
+  shift 2
+  {
+    printf '\n\n'
+    printf '################################################################################\n'
+    printf '# %s\n' "$label"
+    printf '# $ %s %s\n' "$NVSMI" "$*"
+    printf '################################################################################\n'
+    local rc=0
+    if have stdbuf; then
+      # shellcheck disable=SC2086
+      timeout "$secs" stdbuf -oL $NVSMI "$@" 2>&1 || rc=$?
+    else
+      # shellcheck disable=SC2086
+      timeout "$secs" $NVSMI "$@" 2>&1 || rc=$?
+    fi
+    [ "$rc" -ne 0 ] && [ "$rc" -ne 124 ] && printf '\n# (exit code: %d)\n' "$rc"
+  } >> "$OUTFILE"
+}
+
 # emit_state: all the load-dependent commands for one state (idle/load).
 emit_state() {
   local st="$1"
@@ -199,6 +226,14 @@ emit_state() {
   [ -n "$RP_FIELDS" ] && section "$st :: query-retired-pages" --query-retired-pages="$RP_FIELDS" --format=csv
   section "$st :: pmon (per-process monitor)" pmon -c 5
   section "$st :: dmon (per-device monitor, incl. PCIe rx/tx)" dmon -c 5
+  section "$st :: vgpu -q (active vGPUs)" vgpu -q
+  section "$st :: vgpu --query-accounted-apps" vgpu --query-accounted-apps="$VGPU_AA_FIELDS" --format=csv
+  if [ "$HAS_VGPU_HOST" -eq 1 ]; then
+    section_loop "$st :: vgpu -u (per-vGPU utilization)" "$LOOP_SECONDS" vgpu -u -l 1
+    section_loop "$st :: vgpu -p (per-vGPU processes)" "$LOOP_SECONDS" vgpu -p -l 1
+    section_loop "$st :: vgpu -es (vGPU encoder sessions)" "$LOOP_SECONDS" vgpu -es
+    section_loop "$st :: vgpu -fs (vGPU FBC sessions)" "$LOOP_SECONDS" vgpu -fs
+  fi
 }
 
 # ---- metadata ---------------------------------------------------------------
@@ -250,7 +285,18 @@ echo ">> writing: $OUTFILE"
 GPU_FIELDS="$(derive_fields --help-query-gpu | paste -sd, -)"
 CA_FIELDS="timestamp,gpu_name,gpu_bus_id,gpu_serial,gpu_uuid,pid,process_name,used_gpu_memory"
 AA_FIELDS="timestamp,gpu_name,gpu_bus_id,gpu_serial,gpu_uuid,pid,gpu_util,mem_util,max_memory_usage,time"
+VGPU_AA_FIELDS="timestamp,gpu_name,gpu_bus_id,gpu_serial,gpu_uuid,vgpu_instance,pid,gpu_util,mem_util,max_memory_usage,time"
 RP_FIELDS="$(derive_fields --help-query-retired-pages | paste -sd, -)"
+LOOP_SECONDS="${COLLECT_LOOP_SECONDS:-3}"
+
+# vgpu -u, -p, -es, and -fs have no -c count flag and loop until interrupted, so
+# only sample them (bounded by timeout) when a GPU is actually in host vGPU mode.
+HAS_VGPU_HOST=0
+if have timeout; then
+  case "$(nv vgpu -q 2>&1 || true)" in
+    *"Active vGPUs"*) HAS_VGPU_HOST=1 ;;
+  esac
+fi
 
 # ---- load plan --------------------------------------------------------------
 # Only work out the description string here; the jobs themselves are started
@@ -293,6 +339,13 @@ section "capabilities :: help-query-retired-pages" --help-query-retired-pages
 section "capabilities :: list (-L)" -L
 section "capabilities :: topo -m" topo -m
 section "capabilities :: nvlink -s" nvlink -s
+section "capabilities :: vgpu --help" vgpu --help
+section "capabilities :: vgpu -s -v (supported vGPU types)" vgpu -s -v
+section "capabilities :: vgpu -c -v (creatable vGPU types)" vgpu -c -v
+section "capabilities :: vgpu -m (vGPU migration capability)" vgpu -m
+section "capabilities :: vgpu -sc (vGPU scheduler capabilities)" vgpu -sc
+section "capabilities :: vgpu -ss (vGPU scheduler state)" vgpu -ss
+section "capabilities :: vgpu -ghm (vGPU heterogeneous mode)" vgpu -ghm
 
 # Best-effort NVML symbol inventory: the exported function names of the
 # driver library, used by the exporter's driver-drift tests. Skipped with a
@@ -453,6 +506,62 @@ escape_sed() {
   printf '%s' "$1" | sed 's/[][\\.*^$/]/\\&/g'
 }
 
+# mask_prefixed replaces `<prefix>-<36-char-uuid>` tokens (of total length $2)
+# across $OUTFILE in first-seen order with `<prefix>-000000NN-0000-0000-0000-0000000000NN`.
+mask_prefixed() {
+  local pfx="$1" want_len="$2" idx=0
+  awk -v pfx="$pfx" -v want_len="$want_len" '{
+    s = $0
+    pat = pfx "-[0-9A-Fa-f]+(-[0-9A-Fa-f]+)+"
+    while (match(s, pat)) {
+      if (RLENGTH == want_len) {
+        m = substr(s, RSTART, RLENGTH)
+        if (!seen[tolower(m)]++) print m
+      }
+      s = substr(s, RSTART + RLENGTH)
+    }
+  }' "$OUTFILE" | while IFS= read -r m; do
+    local ph
+    ph="$(printf '%s-%08d-0000-0000-0000-%012d' "$pfx" "$idx" "$idx")"
+    sed_inplace \
+      -e "s/${m}/${ph}/g" \
+      -e "s/$(printf '%s' "$m" | tr '[:upper:]' '[:lower:]')/$(printf '%s' "$ph" | tr '[:upper:]' '[:lower:]')/g"
+    idx=$((idx + 1))
+  done
+}
+
+# mask_bare_uuids replaces any remaining bare 36-char UUIDs (vGPU UUID, MDEV
+# UUID, VM UUID/ID, fabric cluster UUID, regardless of field label) across
+# $OUTFILE with `10000000-0000-0000-0000-NNNNNNNNNNNN`, leaving the all-zero
+# absent sentinel and already-masked GPU/MIG/GRID placeholders untouched.
+mask_bare_uuids() {
+  local idx=0
+  awk '{
+    s = $0
+    while (match(s, /[0-9A-Fa-f]+-[0-9A-Fa-f]+-[0-9A-Fa-f]+-[0-9A-Fa-f]+-[0-9A-Fa-f]+/)) {
+      u = substr(s, RSTART, RLENGTH)
+      before = (RSTART > 1) ? substr(s, RSTART - 1, 1) : ""
+      after = substr(s, RSTART + RLENGTH, 1)
+      if (RLENGTH == 36 &&
+          substr(u, 9, 1) == "-" && substr(u, 14, 1) == "-" &&
+          substr(u, 19, 1) == "-" && substr(u, 24, 1) == "-" &&
+          before !~ /[0-9A-Za-z-]/ && after !~ /[0-9A-Za-z-]/) {
+        lc = tolower(u)
+        if (lc !~ /^(000000[0-9][0-9]|10000000)-0000-0000-0000-/ && !seen[lc]++) print u
+      }
+      s = substr(s, RSTART + RLENGTH)
+    }
+  }' "$OUTFILE" | while IFS= read -r u; do
+    local ph u_lc
+    ph="$(printf '10000000-0000-0000-0000-%012d' "$idx")"
+    u_lc="$(printf '%s' "$u" | tr '[:upper:]' '[:lower:]')"
+    sed_inplace \
+      -e "s/$(escape_sed "$u")/${ph}/g" \
+      -e "s/$(escape_sed "$u_lc")/${ph}/g"
+    idx=$((idx + 1))
+  done
+}
+
 if [ "$MASK" -eq 1 ]; then
   echo ">> masking identifiers"
   i=0
@@ -466,27 +575,50 @@ if [ "$MASK" -eq 1 ]; then
       -e "s/$(escape_sed "$u_lc")/${ph_lc}/g"
     i=$((i + 1))
   done
-  i=0
-  awk '{
-    s = $0
-    while (match(s, /MIG-[0-9A-Fa-f]+(-[0-9A-Fa-f]+)+/)) {
-      if (RLENGTH == 40) {
-        m = substr(s, RSTART, RLENGTH)
-        if (!seen[tolower(m)]++) print m
-      }
-      s = substr(s, RSTART + RLENGTH)
-    }
-  }' "$OUTFILE" | while IFS= read -r m; do
-    ph="$(printf 'MIG-%08d-0000-0000-0000-%012d' "$i" "$i")"
-    sed_inplace \
-      -e "s/${m}/${ph}/g" \
-      -e "s/$(printf '%s' "$m" | tr '[:upper:]' '[:lower:]')/$(printf '%s' "$ph" | tr '[:upper:]' '[:lower:]')/g"
-    i=$((i + 1))
-  done
+  mask_prefixed "MIG" 40
+  mask_prefixed "GRID" 41
   nv --query-gpu=serial --format=csv,noheader 2> /dev/null | sed 's/^ *//;s/ *$//' | while IFS= read -r s; do
     case "$s" in "" | "["*"]" | "N/A") continue ;; esac
     sed_inplace "s/$(escape_sed "$s")/0000000000000/g"
   done
+  mask_bare_uuids
+  awk '
+    function is_absent(v, lv) {
+      lv = tolower(v)
+      return (v == "" || lv == "n/a" || lv == "none" || substr(v, 1, 1) == "[")
+    }
+    tolower($0) ~ /^[[:space:]]*vm name[[:space:]]*:/ {
+      val = $0
+      sub(/^[^:]*:[[:space:]]*/, "", val)
+      sub(/[[:space:]]*$/, "", val)
+      if (!is_absent(val)) {
+        if (!(val in vm_name_map)) {
+          vm_name_map[val] = "vm-" (vm_name_n + 0)
+          vm_name_n++
+        }
+        prefix = $0
+        sub(/:.*/, ": ", prefix)
+        print prefix vm_name_map[val]
+        next
+      }
+    }
+    tolower($0) ~ /^[[:space:]]*vm id[[:space:]]*:/ {
+      val = $0
+      sub(/^[^:]*:[[:space:]]*/, "", val)
+      sub(/[[:space:]]*$/, "", val)
+      if (!is_absent(val) && !(length(val) == 36 && tolower(val) ~ /^(00000000|10000000)-0000-0000-0000-/)) {
+        if (!(val in vm_id_map)) {
+          vm_id_map[val] = 1000 + vm_id_n
+          vm_id_n++
+        }
+        prefix = $0
+        sub(/:.*/, ": ", prefix)
+        print prefix vm_id_map[val]
+        next
+      }
+    }
+    { print }
+  ' "$OUTFILE" > "$OUTFILE.tmp" && mv "$OUTFILE.tmp" "$OUTFILE"
 fi
 
 cat << EOF

@@ -2,8 +2,10 @@ package capture_test
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -15,8 +17,14 @@ import (
 
 var (
 	maskedHeaderRe    = regexp.MustCompile(`(?m)^masked:\s*yes\s*$`)
-	captureUUIDRe     = regexp.MustCompile(`(?i)\b(?:GPU|MIG)-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\b`)
-	placeholderUUIDRe = regexp.MustCompile(`(?i)^(?:GPU|MIG)-0{6}[0-9]{2}-0000-0000-0000-0{10}[0-9]{2}$`)
+	captureUUIDRe     = regexp.MustCompile(`(?i)\b(?:(?:GPU|MIG|GRID)-)?[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\b`)
+	placeholderUUIDRe = regexp.MustCompile(
+		`(?i)^(?:(?:GPU|MIG|GRID)-0{6}[0-9]{2}-0000-0000-0000-0{10}[0-9]{2}|` +
+			`(?:0{8}|10000000)-0000-0000-0000-0{8}[0-9]{4})$`,
+	)
+	vgpuKVLineRe  = regexp.MustCompile(`(?im)^[ \t]*(vm id|vm name)[ \t]*:[ \t]*(.*)$`)
+	vmNumericIDRe = regexp.MustCompile(`^10[0-9]{2}$`)
+	vmNameRe      = regexp.MustCompile(`^vm-[0-9]+$`)
 )
 
 // TestLoadCorpus parses every committed capture and checks the invariants the
@@ -96,9 +104,310 @@ func checkMaskedUUIDs(t *testing.T, path, header string) {
 	raw, err := os.ReadFile(path)
 	require.NoError(t, err)
 
-	for _, match := range captureUUIDRe.FindAllString(string(raw), -1) {
-		assert.Regexp(t, placeholderUUIDRe, match, "unmasked UUID in %s", filepath.Base(path))
+	content := string(raw)
+	base := filepath.Base(path)
+
+	for _, match := range captureUUIDRe.FindAllString(content, -1) {
+		assert.Regexp(t, placeholderUUIDRe, match, "unmasked UUID in %s", base)
 	}
+
+	for _, sub := range vgpuKVLineRe.FindAllStringSubmatch(content, -1) {
+		checkMaskedVGPUField(t, base, sub[1], strings.TrimSpace(sub[2]))
+	}
+}
+
+func isAbsentCaptureValue(val string) bool {
+	lower := strings.ToLower(val)
+
+	return val == "" || lower == "n/a" || lower == "none" || strings.HasPrefix(val, "[")
+}
+
+func checkMaskedVGPUField(t *testing.T, file, key, val string) {
+	t.Helper()
+
+	if isAbsentCaptureValue(val) {
+		return
+	}
+
+	switch strings.ToLower(key) {
+	case "vm id":
+		assert.True(t, placeholderUUIDRe.MatchString(val) || vmNumericIDRe.MatchString(val),
+			"unmasked VM ID %q in %s", val, file)
+	case "vm name":
+		assert.Regexp(t, vmNameRe, val, "unmasked VM Name in %s", file)
+	}
+}
+
+func TestCollectScriptMasksVGPU(t *testing.T) {
+	t.Parallel()
+
+	if runtime.GOOS == "windows" {
+		t.Skip("collect.sh test runs on Unix shells")
+	}
+
+	if _, err := exec.LookPath("bash"); err != nil {
+		t.Skip("bash not found")
+	}
+
+	if _, err := exec.LookPath("timeout"); err != nil {
+		t.Skip("timeout not found")
+	}
+
+	fakeBin := t.TempDir()
+	outDir := t.TempDir()
+	writeFakeVGPUNvidiaSmi(t, fakeBin)
+
+	collectScript, err := filepath.Abs(filepath.Join("..", "captures", "collect.sh"))
+	require.NoError(t, err)
+
+	cmd := exec.CommandContext(t.Context(), "bash", collectScript, "--out", outDir)
+
+	cmd.Env = append(os.Environ(),
+		"COLLECT_LOOP_SECONDS=1",
+		"PATH="+fakeBin+string(os.PathListSeparator)+os.Getenv("PATH"),
+	)
+
+	output, err := cmd.CombinedOutput()
+	require.NoError(t, err, "collect.sh failed: %s", string(output))
+
+	matches, err := filepath.Glob(filepath.Join(outDir, "*.txt"))
+	require.NoError(t, err)
+	require.Len(t, matches, 1)
+
+	capturePath := matches[0]
+	capt, err := capture.Load(capturePath)
+	require.NoError(t, err)
+
+	checkMaskedUUIDs(t, capturePath, capt.Header)
+	assertVGPUSections(t, capt)
+	assertVGPUMaskedContent(t, capturePath)
+}
+
+func assertVGPUSections(t *testing.T, capt *capture.Capture) {
+	t.Helper()
+
+	required := [][2]string{
+		{"capabilities", "vgpu --help"},
+		{"capabilities", "vgpu -s -v"},
+		{"capabilities", "vgpu -c -v"},
+		{"capabilities", "vgpu -m"},
+		{"capabilities", "vgpu -sc"},
+		{"capabilities", "vgpu -ss"},
+		{"capabilities", "vgpu -ghm"},
+		{"idle", "vgpu -q"},
+		{"idle", "vgpu -es"},
+		{"idle", "vgpu -fs"},
+		{"idle", "vgpu --query-accounted-apps"},
+		{"idle", "vgpu -u"},
+		{"idle", "vgpu -p"},
+	}
+
+	for _, want := range required {
+		sec := capt.Find(want[0], want[1])
+		require.NotNilf(t, sec, "missing section %s :: %s", want[0], want[1])
+		assert.True(t, strings.HasPrefix(sec.Command, "nvidia-smi "), "unexpected command %q", sec.Command)
+	}
+
+	utilSec := capt.Find("idle", "vgpu -u")
+	assert.Contains(t, utilSec.Body, "3251634323")
+	assert.NotContains(t, utilSec.Body, "exit code: 124")
+
+	procSec := capt.Find("idle", "vgpu -p")
+	assert.Contains(t, procSec.Body, "python3")
+	assert.NotContains(t, procSec.Body, "exit code: 124")
+}
+
+func assertVGPUMaskedContent(t *testing.T, capturePath string) {
+	t.Helper()
+
+	raw, err := os.ReadFile(capturePath)
+	require.NoError(t, err)
+
+	content := string(raw)
+
+	for _, forbidden := range []string{
+		"d471c7f2", "86380ffb", "ee7b7a4b", "a1b2c3d4",
+		"instance-00001a4f", "tenant-vm-b", "VM ID                         : 42",
+	} {
+		assert.NotContains(t, content, forbidden)
+	}
+
+	for _, expected := range []string{
+		"GRID-00000000-0000-0000-0000-000000000000",
+		"10000000-0000-0000-0000-000000000000",
+		"10000000-0000-0000-0000-000000000001",
+		"10000000-0000-0000-0000-000000000002",
+		"VM Name                       : vm-0",
+		"VM Name                       : vm-1",
+		"VM ID                         : 1000",
+	} {
+		assert.Contains(t, content, expected)
+	}
+}
+
+const fakeVGPUNvidiaSmiScript = `#!/usr/bin/env bash
+case "$*" in
+  "-L")
+    echo "GPU 0: NVIDIA L4 (UUID: GPU-99999999-1111-2222-3333-444444444444)"
+    ;;
+  "--version")
+    echo "NVIDIA-SMI version  : 550.90.05"
+    ;;
+  "--help-query-gpu")
+    printf '\n"uuid"\nGPU UUID\n\n"name"\nGPU name\n\n"driver_version"\nDriver version\n\n"serial"\nSerial\n'
+    ;;
+  "--query-gpu=driver_version --format=csv,noheader")
+    echo "550.90.05"
+    ;;
+  "--query-gpu=name --format=csv,noheader")
+    echo "NVIDIA L4"
+    ;;
+  "--query-gpu=uuid --format=csv,noheader")
+    echo "GPU-99999999-1111-2222-3333-444444444444"
+    ;;
+  "--query-gpu=serial --format=csv,noheader")
+    echo "1324567890123"
+    ;;
+  "--query-gpu="*)
+    echo "uuid, name, driver_version, serial"
+    echo "GPU-99999999-1111-2222-3333-444444444444, NVIDIA L4, 550.90.05, 1324567890123"
+    ;;
+  "vgpu -q")
+    cat << 'EOF'
+GPU 00000000:84:00.0
+    Active vGPUs                      : 2
+    vGPU ID                           : 3251634323
+        VM UUID                       : ee7b7a4b-388a-4357-a425-5318b2c65b3f
+        VM Name                       : instance-00001a4f
+        vGPU Name                     : NVIDIA L4-8Q
+        vGPU Type                     : 842
+        vGPU UUID                     : GRID-d471c7f2-0a53-11ec-afd3-38b06df18e37
+        MDEV UUID                     : 86380ffb-8f13-4685-9c48-0e0f4e65fb87
+        License Status                : Licensed
+    vGPU ID                           : 3251634324
+        VM ID                         : 42
+        VM Name                       : tenant-vm-b
+        vGPU Name                     : NVIDIA L4-8Q
+        vGPU Type                     : 842
+        vGPU uuid                     : a1b2c3d4-1111-2222-3333-444455556666
+        MDEV UUID                     : N/A
+        License Status                : Unlicensed
+EOF
+    ;;
+  "vgpu -u -l 1")
+    echo "# gpu   vgpu      sm    mem    enc    dec"
+    echo "  0     3251634323  12     4      0      0"
+    sleep 10
+    ;;
+  "vgpu -p -l 1")
+    echo "# GPU   vGPU      PID   Process name              sm    mem    enc    dec"
+    echo "  0     3251634323  4122  python3                    5     2      0      0"
+    sleep 10
+    ;;
+  "vgpu -es" | "vgpu -fs")
+    echo "ok: $*"
+    sleep 10
+    ;;
+  *)
+    echo "ok: $*"
+    ;;
+esac
+`
+
+func writeFakeVGPUNvidiaSmi(t *testing.T, dir string) {
+	t.Helper()
+
+	writeExecutableStub(t, filepath.Join(dir, "nvidia-smi"), fakeVGPUNvidiaSmiScript)
+}
+
+func writeExecutableStub(t *testing.T, scriptPath, content string) {
+	t.Helper()
+
+	err := os.WriteFile(scriptPath, []byte(content), 0o600)
+	require.NoError(t, err)
+
+	err = os.Chmod(scriptPath, 0o700)
+	require.NoError(t, err)
+}
+
+const fakeNonVGPUNvidiaSmiScript = `#!/usr/bin/env bash
+case "$*" in
+  "-L")
+    echo "GPU 0: NVIDIA GeForce RTX 2080 SUPER (UUID: GPU-99999999-1111-2222-3333-444444444444)"
+    ;;
+  "--help-query-gpu")
+    printf '\n"uuid"\nGPU UUID\n\n"name"\nGPU name\n\n"driver_version"\nDriver version\n'
+    ;;
+  "--query-gpu=driver_version --format=csv,noheader")
+    echo "620.73.04"
+    ;;
+  "--query-gpu=name --format=csv,noheader")
+    echo "NVIDIA GeForce RTX 2080 SUPER"
+    ;;
+  "--query-gpu=uuid --format=csv,noheader")
+    echo "GPU-99999999-1111-2222-3333-444444444444"
+    ;;
+  "--query-gpu="*)
+    echo "uuid, name, driver_version"
+    echo "GPU-99999999-1111-2222-3333-444444444444, NVIDIA GeForce RTX 2080 SUPER, 620.73.04"
+    ;;
+  "vgpu -q")
+    echo "No supported devices in vGPU mode"
+    ;;
+  "vgpu -u"* | "vgpu -p"* | "vgpu -es"* | "vgpu -fs"*)
+    echo "called: $*" >> "$LOOP_MARKER"
+    exit 1
+    ;;
+  *)
+    echo "ok: $*"
+    ;;
+esac
+`
+
+func TestCollectScriptSkipsLoopsOnNonVGPUHost(t *testing.T) {
+	t.Parallel()
+
+	if runtime.GOOS == "windows" {
+		t.Skip("collect.sh test runs on Unix shells")
+	}
+
+	if _, err := exec.LookPath("bash"); err != nil {
+		t.Skip("bash not found")
+	}
+
+	fakeBin := t.TempDir()
+	outDir := t.TempDir()
+	markerPath := filepath.Join(outDir, "loop-called")
+	writeExecutableStub(t, filepath.Join(fakeBin, "nvidia-smi"), fakeNonVGPUNvidiaSmiScript)
+
+	collectScript, err := filepath.Abs(filepath.Join("..", "captures", "collect.sh"))
+	require.NoError(t, err)
+
+	cmd := exec.CommandContext(t.Context(), "bash", collectScript, "--out", outDir)
+
+	cmd.Env = append(os.Environ(),
+		"LOOP_MARKER="+markerPath,
+		"PATH="+fakeBin+string(os.PathListSeparator)+os.Getenv("PATH"),
+	)
+
+	output, err := cmd.CombinedOutput()
+	require.NoError(t, err, "collect.sh failed: %s", string(output))
+
+	_, statErr := os.Stat(markerPath)
+	require.ErrorIs(t, statErr, os.ErrNotExist, "looping vgpu monitor must not run on a non-vGPU host")
+
+	matches, err := filepath.Glob(filepath.Join(outDir, "*.txt"))
+	require.NoError(t, err)
+	require.Len(t, matches, 1)
+
+	capt, err := capture.Load(matches[0])
+	require.NoError(t, err)
+
+	require.NotNil(t, capt.Find("idle", "vgpu -q"))
+	assert.Nil(t, capt.Find("idle", "vgpu -u"))
+	assert.Nil(t, capt.Find("idle", "vgpu -p"))
+	assert.Nil(t, capt.Find("idle", "vgpu -es"))
+	assert.Nil(t, capt.Find("idle", "vgpu -fs"))
 }
 
 func TestParseErrors(t *testing.T) {
