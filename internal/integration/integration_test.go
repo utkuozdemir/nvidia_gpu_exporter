@@ -1121,6 +1121,9 @@ func TestDemoBackendDefaultConfig(t *testing.T) {
 
 	assert.Regexp(t, `nvidia_smi_mig_mode_current\{[^}]*\} 1`, first,
 		"a GPU carrying a MIG topology must report the mode on")
+	assert.Regexp(t, `nvidia_smi_virtualization_mode\{[^}]*\} 3`, first,
+		"a GPU hosting vGPUs must report the host vGPU mode")
+	assert.Regexp(t, `nvidia_smi_vgpu_instances\{[^}]*\} 2`, first)
 	assert.Regexp(t, `nvidia_smi_gpu_info\{[^}]*cuda_version="[0-9.]+"`, first)
 }
 
@@ -1159,6 +1162,13 @@ func assertDemoDefaultFamilies(t *testing.T, scraped string) {
 		"nvidia_smi_temperature_threshold_gpu_max_celsius",
 		"nvidia_smi_temperature_threshold_acoustic_celsius",
 		"nvidia_smi_power_source",
+		"nvidia_smi_vgpu_instance_info",
+		"nvidia_smi_vgpu_instance_memory_total_bytes",
+		"nvidia_smi_vgpu_instance_memory_used_bytes",
+		"nvidia_smi_vgpu_instance_licensed",
+		"nvidia_smi_vgpu_instance_utilization_gpu_ratio",
+		"nvidia_smi_vgpu_instances",
+		"nvidia_smi_vgpu_type_max_instances",
 	} {
 		assert.Contains(t, scraped, family+"{", "family %s must be served by the built-in demo config", family)
 	}

@@ -318,6 +318,13 @@ func reconcile(cfg *fakesmi.Config, extras *extrasConfig) error {
 		}
 	}
 
+	for _, gpu := range extras.VGPU {
+		if gpu.GPU >= cfg.GPUCount() {
+			return fmt.Errorf("vgpu entry: gpu index %d is out of range: the config simulates %d GPU(s)",
+				gpu.GPU, cfg.GPUCount())
+		}
+	}
+
 	for _, event := range extras.XIDs.Initial {
 		if event.GPU >= cfg.GPUCount() {
 			return fmt.Errorf("initial xid event: gpu index %d is out of range: the config simulates %d GPU(s)",
@@ -386,6 +393,10 @@ func (b *Backend) overlay(reading *collect.Reading) {
 	synthTemperatureThresholds(signals.uuids, reading)
 	synthPowerSources(signals.uuids, reading)
 	b.synthExtendedExtras(signals.uuids, now, reading)
+	// last on purpose: every synthesizer draws from the one seeded source,
+	// so a family added earlier would shift every value after it. It also
+	// rewrites the virtualization mode the extended extras just reported.
+	b.synthVGPU(signals.uuids, snap.extras, reading)
 }
 
 type tableSignals struct {

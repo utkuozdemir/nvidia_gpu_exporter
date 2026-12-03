@@ -629,6 +629,11 @@ func newCollectionSource(
 
 func buildFeatures(cfg collectConfig) exporter.Features {
 	extrasCapable := cfg.backend == backendNVML || cfg.backend == backendDemo
+	// families whose source exists on Linux only: the demo backend serves
+	// them everywhere, the nvml backend describes them only where it can
+	// fill them
+	linuxOnly := cfg.backend == backendDemo ||
+		(cfg.backend == backendNVML && runtime.GOOS == "linux")
 
 	return exporter.Features{
 		ComputeApps:              cfg.computeApps,
@@ -655,8 +660,9 @@ func buildFeatures(cfg collectConfig) exporter.Features {
 		RepairStatus:                extrasCapable,
 		VirtualizationMode:          extrasCapable,
 		PowerMizerMode:              extrasCapable,
-		PCIeRuntimePM: cfg.backend == backendDemo ||
-			(cfg.backend == backendNVML && runtime.GOOS == "linux"),
+		// the sysfs runtime PM counters and the host vGPU driver calls
+		PCIeRuntimePM: linuxOnly,
+		VGPU:          linuxOnly,
 	}
 }
 
@@ -744,6 +750,8 @@ func setupNVMLBackend(
 
 	superviseXIDWatcher(ctx, eg, backend, logger)
 
+	onLinux := runtime.GOOS == "linux"
+
 	opts := nvmlnative.CollectOptions{
 		ComputeApps:                 cfg.computeApps,
 		GraphicsApps:                cfg.graphicsApps,
@@ -764,7 +772,8 @@ func setupNVMLBackend(
 		RepairStatus:                true,
 		VirtualizationMode:          true,
 		PowerMizerMode:              true,
-		PCIeRuntimePM:               runtime.GOOS == "linux",
+		PCIeRuntimePM:               onLinux,
+		VGPU:                        onLinux,
 	}
 
 	return resolved, backend.QueryFunc(resolved, opts), backend, exporter.NVMLReturnCodeMetric, nil

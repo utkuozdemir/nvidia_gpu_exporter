@@ -31,7 +31,7 @@ The exporter collects utilization, memory, power, thermals, clocks, throttling r
 
 It supports two hardware collection backends and a synthetic `demo` backend that share the same metric schema (metric names, base units, label sets and enum mappings) whenever they expose the same data (see [CONFIGURE.md](docs/CONFIGURE.md#native-nvml-backend)):
 
-- **Native NVML (`nvml`, default on Linux and Windows)**: reads `libnvidia-ml.so.1` on Linux and `nvml.dll` on Windows in-process without spawning `nvidia-smi`. In addition to the shared metrics, it exports families only the driver library provides: XID and MIG XID error counters, total energy consumed, per-MIG-instance metrics, whole-GPU GPM activity ratios, PCIe throughput, replay and AER error counters, NVLink and C2C link metrics, per-fan speeds and RPM, BAR1 memory usage, thermal thresholds, and power source state.
+- **Native NVML (`nvml`, default on Linux and Windows)**: reads `libnvidia-ml.so.1` on Linux and `nvml.dll` on Windows in-process without spawning `nvidia-smi`. In addition to the shared metrics, it exports families only the driver library provides: XID and MIG XID error counters, total energy consumed, per-MIG-instance metrics, per-vGPU metrics on hypervisor hosts, whole-GPU GPM activity ratios, PCIe throughput, replay and AER error counters, NVLink and C2C link metrics, per-fan speeds and RPM, BAR1 memory usage, thermal thresholds, and power source state.
 - **`nvidia-smi` subprocess (`exec`, default on macOS and Linux `-static`)**: runs `nvidia-smi` and parses its output (GPU CSV plus `-q -d PIDS` and `pmon -c 1` when per-process collection is enabled). Works as a static binary with zero C bindings on any platform where `nvidia-smi` exists, isolates the exporter from stuck driver calls, auto-discovers brand-new driver fields, and supports custom wrapper commands (`ssh`, `sudo`). Pass `--collect.backend=exec` on Linux or Windows to use it.
 - **Synthetic demo (`demo`)**: serves realistic synthetic metrics covering the NVML surface on any platform without a GPU or driver, enabled with `--collect.backend=demo` (see [Demo mode](#demo-mode)).
 
@@ -62,7 +62,7 @@ In containers this uses host PID visibility (`--pid=host` / `hostPID: true`), an
 
 - Consumer and prosumer GPUs (GeForce/RTX), workstations and gaming rigs, where datacenter fleet tooling exposes little or does not run
 - Small Kubernetes clusters, edge boxes and homelabs that want GPU metrics, alerts and dashboards without installing the NVIDIA GPU Operator stack
-- Virtualized or restricted setups (vGPU guests, MIG slices, locked-down containers, WSL2)
+- Virtualized or restricted setups (vGPU guests and hypervisor hosts, MIG slices, locked-down containers, WSL2)
 - Mixed fleets of old and new cards across Linux and Windows that need one exporter with a uniform metric schema
 - Remote monitoring of another host over an `ssh` wrapper command (`exec` backend)
 
@@ -76,7 +76,7 @@ Demo mode serves realistic synthetic metrics covering the full NVML surface, wit
 nvidia_gpu_exporter --collect.backend demo
 ```
 
-By default it simulates two H200 GPUs with fluctuating values, a MIG topology and an XID error history. The simulated setup is configurable, see [CONFIGURE.md](docs/CONFIGURE.md#demo-mode).
+By default it simulates two H200 GPUs with fluctuating values, a MIG topology, a hypervisor-host vGPU topology and an XID error history. The simulated setup is configurable, see [CONFIGURE.md](docs/CONFIGURE.md#demo-mode).
 
 ## Visualization
 
