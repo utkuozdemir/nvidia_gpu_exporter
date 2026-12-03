@@ -82,6 +82,11 @@ These driver quirks are easy to reintroduce without real datacenter and SoC hard
 - On Blackwell `nvmlDeviceGetPlatformInfo` (observed on B200), `IbGuid[:8]` is decoded as a little-endian `uint64` formatted lowercase `0x%016x` to match `nvidia-smi`, and `SlotNumber` / `TrayIndex` use `0xFF` (`255`) as the `[N/A]` sentinel.
 - Free any fresh local GPM sample before calling `markLost()` / `nvmlShutdown()` on a lifecycle error so samples are never freed after NVML teardown.
 - Unified-memory SoCs like GB10 return `NOT_SUPPORTED` for framebuffer memory, BAR1, PCIe throughput, module power, and GPM, and can sit on non-zero PCI domains (for example `000f:01:00.0`).
+- On a vGPU host, `nvmlDeviceGetVgpuInstancesUtilizationInfo` and `nvmlDeviceGetVgpuUtilization` return exactly one entry per vGPU on every call, a zero entry for an idle vGPU rather than `NOT_FOUND`, and the same values as each other for the same `lastSeenTimeStamp` (observed on an L4 SR-IOV host).
+- A vGPU utilization entry's `timeStamp` never judges freshness: only the newer entry point stamps it (Unix-epoch microseconds, under a second old) and only while the vGPU is busy, an idle entry carries `lastSeenTimeStamp` back, and the older entry point leaves it zero.
+- `nvmlVgpuTypeGetMaxInstances` is the static per-type limit, not the remaining capacity, so it is safe to cache, and a GPU lists a few dozen supported vGPU types (24 observed on L4), which is why the limit is exported only for the types in use.
+- `nvmlVgpuInstanceGetFbUsage` and `nvmlVgpuTypeGetFramebufferSize` report bytes, and `nvmlVgpuInstanceGetMdevUUID` returns `NOT_SUPPORTED` on some SR-IOV hosts (observed on L4) while others report a uuid (observed on L40S).
+- `nvml.h` documents `ERROR_DRIVER_NOT_LOADED` from `nvmlVgpuInstanceGetLicenseInfo_v2` for a guest that runs no NVIDIA driver, so that return is "no license state" for one vGPU and must never reach the lifecycle path, which would re-initialize NVML on every cycle.
 
 ## Code map
 

@@ -772,6 +772,14 @@ var nvmlOnlyFamilyPrefixes = []string{
 	"nvidia_smi_unrepairable_memory",
 	"nvidia_smi_virtualization_mode",
 	"nvidia_smi_power_mizer_mode",
+	// deliberately NOT a bare "nvidia_smi_vgpu_" prefix: the shared
+	// vgpu_driver_capability.* and vgpu_device_capability.* query fields
+	// render as nvidia_smi_vgpu_*_capability_*, and those must stay under
+	// the parity requirement. Present only on a hypervisor host in vGPU
+	// mode, so nothing asserts their presence here.
+	"nvidia_smi_vgpu_instance_",
+	"nvidia_smi_vgpu_instances",
+	"nvidia_smi_vgpu_type_",
 	// xid series appear only after an event is observed, so their presence
 	// is asserted by the GPU-box runbook (which triggers a real XID), not
 	// here

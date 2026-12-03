@@ -1,7 +1,9 @@
 # The demo backend's built-in configuration: a fluctuating two-GPU H200 box
 # with a MIG topology on the first card (mirroring a live-verified layout),
-# pre-seeded XID history and slow ongoing events, so every metric family
-# shows something out of the box. Pass --demo-config to replace it.
+# the second card sliced into two vGPUs as on a hypervisor host (the vGPU
+# type name is illustrative), pre-seeded XID history and slow ongoing events,
+# so every metric family shows something out of the box. Pass --demo-config
+# to replace it.
 capture: linux-x86_64__nvidia-h200__590.48.01
 state: load
 fluctuate: true
@@ -14,6 +16,12 @@ extras:
       instances:
         - {gi: 2, profile: 3g.71gb, cis: 2, busy: true}
         - {gi: 7, profile: 1g.18gb}
+  vgpu:
+    - gpu: 1
+      type: NVIDIA H200-70C
+      instances:
+        - {busy: true}
+        - {}
   xids:
     initial:
       - {gpu: 0, gi: 2, ci: 0, xid: 31, count: 1}

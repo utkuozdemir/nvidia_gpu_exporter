@@ -49,6 +49,24 @@ type nvmlAPI struct {
 	// eventSetCreate is package-level in go-nvml, hence on the seam; the
 	// set's Wait/Free are interface methods and mock naturally
 	eventSetCreate func() (nvml.EventSet, nvml.Return)
+	// the host vGPU entry points identify vGPU instances and vGPU types by
+	// plain numeric ids rather than device handles, so none of them can sit
+	// behind the guarded device: they live on the seam, and each call site
+	// probes its export first. Their names carry the handle kind so that the
+	// symbol manifest cannot mistake vgpuInstanceGetUUID for the device's
+	// GetUUID.
+	deviceGetActiveVgpus                  func(nvml.Device) ([]uint32, nvml.Return)
+	deviceGetVgpuUtilization              func(nvml.Device, uint64) (uint32, []nvml.VgpuInstanceUtilization, nvml.Return)
+	deviceGetVgpuInstancesUtilizationInfo func(nvml.Device, uint64) (uint32, []nvml.VgpuInstanceUtilization, nvml.Return)
+	vgpuInstanceGetVMID                   func(uint32) (string, uint32, nvml.Return)
+	vgpuInstanceGetUUID                   func(uint32) (string, nvml.Return)
+	vgpuInstanceGetMdevUUID               func(uint32) (string, nvml.Return)
+	vgpuInstanceGetType                   func(uint32) (uint32, nvml.Return)
+	vgpuInstanceGetFbUsage                func(uint32) (uint64, nvml.Return)
+	vgpuInstanceGetLicenseInfo            func(uint32) (nvml.VgpuLicenseInfo, nvml.Return)
+	vgpuTypeGetName                       func(uint32) (string, nvml.Return)
+	vgpuTypeGetFramebufferSize            func(uint32) (uint64, nvml.Return)
+	vgpuTypeGetMaxInstances               func(nvml.Device, uint32) (uint32, nvml.Return)
 	// lookupSymbol probes whether the driver library exports a symbol. A
 	// getter whose export is missing entirely does NOT answer with a polite
 	// FUNCTION_NOT_FOUND return: the lazily bound call crashes the process
@@ -82,6 +100,19 @@ func realNVML() nvmlAPI {
 		gpmMetricsGet:                     nvml.GpmMetricsGet,
 		eventSetCreate:                    nvml.EventSetCreate,
 		lookupSymbol:                      func(name string) error { return nvml.Extensions().LookupSymbol(name) },
+
+		deviceGetActiveVgpus:                  nvml.DeviceGetActiveVgpus,
+		deviceGetVgpuUtilization:              nvml.DeviceGetVgpuUtilization,
+		deviceGetVgpuInstancesUtilizationInfo: nvml.DeviceGetVgpuInstancesUtilizationInfo,
+		vgpuInstanceGetVMID:                   nvml.VgpuInstanceGetVmID,
+		vgpuInstanceGetUUID:                   nvml.VgpuInstanceGetUUID,
+		vgpuInstanceGetMdevUUID:               nvml.VgpuInstanceGetMdevUUID,
+		vgpuInstanceGetType:                   nvml.VgpuInstanceGetType,
+		vgpuInstanceGetFbUsage:                nvml.VgpuInstanceGetFbUsage,
+		vgpuInstanceGetLicenseInfo:            nvml.VgpuInstanceGetLicenseInfo,
+		vgpuTypeGetName:                       nvml.VgpuTypeGetName,
+		vgpuTypeGetFramebufferSize:            nvml.VgpuTypeGetFramebufferSize,
+		vgpuTypeGetMaxInstances:               nvml.VgpuTypeGetMaxInstances,
 	}
 }
 
@@ -107,6 +138,10 @@ type Backend struct {
 	// pciBusIDCache holds static per-UUID PCI bus IDs for Linux sysfs runtime
 	// PM reads during the current NVML generation, cleared in markLost().
 	pciBusIDCache map[string]string
+	// vgpuTypes holds what the driver reports about each vGPU type on each
+	// hypervisor host GPU. It is fixed for the NVML generation, so it is read
+	// once and cleared in markLost().
+	vgpuTypes map[vgpuTypeKey]vgpuTypeInfo
 	// avail is the guarded-export snapshot for the current NVML generation.
 	// It is replaced wholesale on re-initialization rather than mutated, and
 	// read atomically because the XID watcher reads it without holding mu.
@@ -204,6 +239,7 @@ func (b *Backend) Close() {
 
 	b.freeGPMSamples()
 	clear(b.pciBusIDCache)
+	clear(b.vgpuTypes)
 
 	b.initialized = false
 	b.genLive.Store(false)
@@ -479,6 +515,7 @@ func (b *Backend) markLost() {
 
 	b.freeGPMSamples()
 	clear(b.pciBusIDCache)
+	clear(b.vgpuTypes)
 
 	b.initialized = false
 	b.genLive.Store(false)
@@ -1464,11 +1501,19 @@ func (b *Backend) collectFieldValues(dev device, coll *devCollector, reqs plan) 
 	}
 }
 
-//nolint:gosec // G115: reinterpreting the C value union's bytes is the point
 func decodeFieldValue(fv nvml.FieldValue) (float64, bool) {
-	raw := fv.Value[:]
+	return decodeValue(fv.ValueType, fv.Value[:])
+}
 
-	switch fv.ValueType {
+// valueSize is the size of the driver's value union (nvmlValue_t).
+const valueSize = 8
+
+// decodeValue reads one driver value union by its value type. raw must hold
+// the union's valueSize bytes.
+//
+//nolint:gosec // G115: reinterpreting the C value union's bytes is the point
+func decodeValue(valueType uint32, raw []byte) (float64, bool) {
+	switch valueType {
 	case uint32(nvml.VALUE_TYPE_DOUBLE):
 		return math.Float64frombits(binary.LittleEndian.Uint64(raw)), true
 	case uint32(nvml.VALUE_TYPE_UNSIGNED_INT):
@@ -2193,6 +2238,11 @@ func (b *Backend) collectExtendedDeviceExtras(
 	}
 
 	if opts.MIG && !b.collectMIG(dev, uuid, extras, seenGIs) {
+		return false
+	}
+
+	// after the virtualization mode gauge, whose reading it reuses
+	if opts.VGPU && !b.collectVGPU(dev, uuid, extras) {
 		return false
 	}
 

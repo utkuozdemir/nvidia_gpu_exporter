@@ -711,4 +711,68 @@ var nvmlSymbolRequirements = []symbolRequirement{
 		anyOf:  []string{"nvmlDeviceGetNvLinkState"},
 		serves: "nvlink_active_links",
 	},
+	{
+		goCall: "deviceGetActiveVgpus",
+		anyOf:  []string{"nvmlDeviceGetActiveVgpus"},
+		serves: "vgpu_instance_* and vgpu_instances",
+	},
+	{
+		goCall: "deviceGetVgpuUtilization",
+		anyOf:  []string{"nvmlDeviceGetVgpuUtilization"},
+		serves: "vgpu_instance_utilization_*_ratio on drivers older than R550",
+	},
+	{
+		// absent before R550: the call site probes the export and falls
+		// back to deviceGetVgpuUtilization.
+		goCall: "deviceGetVgpuInstancesUtilizationInfo",
+		anyOf:  []string{"nvmlDeviceGetVgpuInstancesUtilizationInfo"},
+		serves: "vgpu_instance_utilization_*_ratio (including jpeg and ofa)",
+	},
+	{
+		goCall: "vgpuInstanceGetVMID",
+		anyOf:  []string{"nvmlVgpuInstanceGetVmID"},
+		serves: "vgpu_instance_* vm_uuid label",
+	},
+	{
+		goCall: "vgpuInstanceGetUUID",
+		anyOf:  []string{"nvmlVgpuInstanceGetUUID"},
+		serves: "vgpu_instance_* vgpu_uuid label",
+	},
+	{
+		goCall: "vgpuInstanceGetMdevUUID",
+		anyOf:  []string{"nvmlVgpuInstanceGetMdevUUID"},
+		serves: "vgpu_instance_info mdev_uuid label",
+	},
+	{
+		goCall: "vgpuInstanceGetType",
+		anyOf:  []string{"nvmlVgpuInstanceGetType"},
+		serves: "vgpu_instance_info type label and vgpu_instance_memory_total_bytes",
+	},
+	{
+		goCall: "vgpuInstanceGetFbUsage",
+		anyOf:  []string{"nvmlVgpuInstanceGetFbUsage"},
+		serves: "vgpu_instance_memory_used_bytes",
+	},
+	{
+		// absent before R525: the call site probes the export and leaves
+		// the license series out.
+		goCall: "vgpuInstanceGetLicenseInfo",
+		anyOf:  []string{"nvmlVgpuInstanceGetLicenseInfo_v2"},
+		serves: "vgpu_instance_licensed",
+	},
+	{
+		goCall: "vgpuTypeGetName",
+		anyOf:  []string{"nvmlVgpuTypeGetName"},
+		serves: "the type label of vgpu_instance_info and vgpu_type_max_instances",
+	},
+	{
+		goCall: "vgpuTypeGetFramebufferSize",
+		anyOf:  []string{"nvmlVgpuTypeGetFramebufferSize"},
+		serves: "vgpu_instance_memory_total_bytes",
+	},
+	{
+		goCall: "vgpuTypeGetMaxInstances",
+		anyOf:  []string{"nvmlVgpuTypeGetMaxInstances"},
+		serves: "vgpu_type_max_instances",
+	},
 }

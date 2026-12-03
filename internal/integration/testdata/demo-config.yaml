@@ -17,6 +17,12 @@ extras:
           busy: true
         - gi: 7
           profile: 1g.18gb
+  vgpu:
+    - gpu: 1
+      type: NVIDIA H200-70C
+      instances:
+        - busy: true
+        - busy: false
   xids:
     initial:
       - gpu: 0
