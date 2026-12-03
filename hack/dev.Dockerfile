@@ -34,7 +34,7 @@ ARG MARKDOWNLINT_VERSION=0.50.1
 # renovate: depName=node datasource=docker
 ARG NODE_VERSION=26.14.0
 # renovate: depName=koalaman/shellcheck datasource=docker
-ARG SHELLCHECK_VERSION=v0.11.0
+ARG SHELLCHECK_VERSION=v0.12.0
 # the single declaration of the goreleaser version: the workflows read it from
 # here rather than carrying their own, so the version that validates the release
 # config is always the version that performs the release
