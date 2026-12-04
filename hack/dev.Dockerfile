@@ -39,7 +39,7 @@ ARG SHELLCHECK_VERSION=v0.12.0
 # here rather than carrying their own, so the version that validates the release
 # config is always the version that performs the release
 # renovate: depName=goreleaser/goreleaser datasource=docker
-ARG GORELEASER_VERSION=v2.20.3
+ARG GORELEASER_VERSION=v2.20.4
 
 FROM koalaman/shellcheck:${SHELLCHECK_VERSION} AS shellcheck-bin
 FROM goreleaser/goreleaser:${GORELEASER_VERSION} AS goreleaser-bin
@@ -48,7 +48,7 @@ FROM goreleaser/goreleaser:${GORELEASER_VERSION} AS goreleaser-bin
 # toolchain build. The downloads are a linear chain: bumping an earlier tool
 # re-fetches the later ones, which is a few seconds and not worth a stage per
 # tool.
-FROM alpine:3@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf AS tools
+FROM alpine:3@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc AS tools
 RUN apk add --no-cache curl tar git
 ARG TARGETARCH
 ARG GOLANGCI_LINT_VERSION
