@@ -62,56 +62,25 @@ type Extras struct {
 	// PCIeRuntimePM holds per-GPU Linux sysfs PCIe runtime PM residency
 	// counters in seconds.
 	PCIeRuntimePM []PCIeRuntimePM
-	// VGPUInstances holds one entry per active vGPU on a hypervisor host. The
-	// nvml backend fills it for GPUs in host vGPU mode, and the demo backend
-	// synthesizes its configured topology.
+	// VGPUInstances holds active vGPUs on hypervisor host GPUs.
 	VGPUInstances []VGPUInstance
-	// VGPUCapacity holds per-GPU vGPU capacity on a hypervisor host: the
-	// active vGPU count and the limits of each supported vGPU type.
+	// VGPUCapacity holds active vGPU counts per hypervisor host GPU.
 	VGPUCapacity []VGPUCapacity
 }
 
-// VGPUInstance is one active vGPU on a hypervisor host, as the host driver
-// reports it. The guest owning it is identified by VMUUID.
+// VGPUInstance represents one active vGPU on a hypervisor host GPU.
 type VGPUInstance struct {
-	// ParentUUID is the physical GPU's uuid, normalized like every uuid
-	// label, so vGPU series join with the per-GPU ones.
-	ParentUUID string
-	// UUID is the vGPU instance's own uuid, lowercased.
-	UUID string
-	// ID is the driver's numeric vGPU instance id, carried as a string
-	// because it is only ever a label.
-	ID string
-	// VMUUID is the uuid of the virtual machine the vGPU is attached to,
-	// lowercased. Empty when the driver identifies the VM by something other
-	// than a uuid.
-	VMUUID string
-	// Type is the vGPU type name (for example "NVIDIA L40S-24Q"), empty when
-	// it could not be read.
-	Type string
-	// MdevUUID is the mediated device uuid the driver reports, empty when it
-	// reports none.
-	MdevUUID string
-	// MemoryTotal is the vGPU type's framebuffer size in bytes, and
-	// MemoryUsed the framebuffer the guest currently uses. Each is nil when
-	// it could not be read.
+	ParentUUID  string
+	UUID        string
+	VMID        string
+	Type        string
 	MemoryTotal *uint64
 	MemoryUsed  *uint64
-	// TypeMaxInstances is how many vGPUs of this vGPU's type the parent GPU
-	// can host at most, nil when it could not be read.
-	TypeMaxInstances *uint64
-	// Licensed reports whether the vGPU's guest currently holds a license.
-	// Nil when the driver cannot say, which includes a guest that runs no
-	// NVIDIA driver.
-	Licensed *bool
-	// Utilization holds the vGPU's recent utilization, nil when the driver
-	// returned no reading for it or the reading failed.
+	Licensed    *bool
 	Utilization *VGPUUtilization
 }
 
-// VGPUUtilization is one vGPU's recent utilization per engine, as fractions
-// from 0 to 1. Each value is nil when that particular engine is not reported:
-// JPEG and OFA only exist on drivers serving the newer sample call.
+// VGPUUtilization represents recent per-engine vGPU utilization ratios (0 to 1).
 type VGPUUtilization struct {
 	GPURatio     *float64
 	MemoryRatio  *float64
@@ -121,11 +90,9 @@ type VGPUUtilization struct {
 	OFARatio     *float64
 }
 
-// VGPUCapacity is one hypervisor host GPU's vGPU capacity.
+// VGPUCapacity represents the active vGPU count on one hypervisor host GPU.
 type VGPUCapacity struct {
-	// UUID is the physical GPU's uuid, normalized like every uuid label.
-	UUID string
-	// Instances is the number of vGPUs currently active on the GPU.
+	UUID      string
 	Instances uint64
 }
 

@@ -142,11 +142,11 @@ var guardedSymbols = []string{
 	"nvmlDeviceGetVgpuInstancesUtilizationInfo",
 	"nvmlVgpuInstanceGetVmID",
 	"nvmlVgpuInstanceGetUUID",
-	"nvmlVgpuInstanceGetMdevUUID",
 	"nvmlVgpuInstanceGetType",
 	"nvmlVgpuInstanceGetFbUsage",
 	"nvmlVgpuInstanceGetLicenseInfo_v2",
+	"nvmlVgpuInstanceGetLicenseInfo",
+	"nvmlVgpuInstanceGetLicenseStatus",
 	"nvmlVgpuTypeGetName",
 	"nvmlVgpuTypeGetFramebufferSize",
-	"nvmlVgpuTypeGetMaxInstances",
 }

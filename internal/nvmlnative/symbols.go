@@ -712,67 +712,64 @@ var nvmlSymbolRequirements = []symbolRequirement{
 		serves: "nvlink_active_links",
 	},
 	{
-		goCall: "deviceGetActiveVgpus",
+		goCall: "GetActiveVgpus",
 		anyOf:  []string{"nvmlDeviceGetActiveVgpus"},
-		serves: "vgpu_instance_* and vgpu_instances",
+		serves: "vgpu_info, vgpu_memory_*, vgpu_licensed, vgpu_utilization_*_ratio, vgpu_instances",
 	},
 	{
-		goCall: "deviceGetVgpuUtilization",
+		goCall: "GetVgpuUtilization",
 		anyOf:  []string{"nvmlDeviceGetVgpuUtilization"},
-		serves: "vgpu_instance_utilization_*_ratio on drivers older than R550",
+		serves: "vgpu_utilization_*_ratio on drivers older than R550",
 	},
 	{
 		// absent before R550: the call site probes the export and falls
-		// back to deviceGetVgpuUtilization.
-		goCall: "deviceGetVgpuInstancesUtilizationInfo",
+		// back to GetVgpuUtilization.
+		goCall: "DeviceGetVgpuInstancesUtilizationInfo",
 		anyOf:  []string{"nvmlDeviceGetVgpuInstancesUtilizationInfo"},
-		serves: "vgpu_instance_utilization_*_ratio (including jpeg and ofa)",
+		serves: "vgpu_utilization_*_ratio (including jpeg and ofa)",
 	},
 	{
-		goCall: "vgpuInstanceGetVMID",
+		goCall: "GetVmID",
 		anyOf:  []string{"nvmlVgpuInstanceGetVmID"},
-		serves: "vgpu_instance_* vm_uuid label",
+		serves: "vgpu_info vm_id label",
 	},
 	{
-		goCall: "vgpuInstanceGetUUID",
+		goCall: "GetUUID",
 		anyOf:  []string{"nvmlVgpuInstanceGetUUID"},
-		serves: "vgpu_instance_* vgpu_uuid label",
+		serves: "vgpu_* vgpu_uuid label",
 	},
 	{
-		goCall: "vgpuInstanceGetMdevUUID",
-		anyOf:  []string{"nvmlVgpuInstanceGetMdevUUID"},
-		serves: "vgpu_instance_info mdev_uuid label",
-	},
-	{
-		goCall: "vgpuInstanceGetType",
+		goCall: "GetType",
 		anyOf:  []string{"nvmlVgpuInstanceGetType"},
-		serves: "vgpu_instance_info type label and vgpu_instance_memory_total_bytes",
+		serves: "vgpu_info type label and vgpu_memory_total_bytes",
 	},
 	{
-		goCall: "vgpuInstanceGetFbUsage",
+		goCall: "GetFbUsage",
 		anyOf:  []string{"nvmlVgpuInstanceGetFbUsage"},
-		serves: "vgpu_instance_memory_used_bytes",
+		serves: "vgpu_memory_used_bytes",
 	},
 	{
-		// absent before R525: the call site probes the export and leaves
-		// the license series out.
-		goCall: "vgpuInstanceGetLicenseInfo",
-		anyOf:  []string{"nvmlVgpuInstanceGetLicenseInfo_v2"},
-		serves: "vgpu_instance_licensed",
+		goCall: "GetLicenseInfo",
+		anyOf:  []string{"nvmlVgpuInstanceGetLicenseInfo_v2", "nvmlVgpuInstanceGetLicenseInfo"},
+		serves: "vgpu_licensed",
 	},
 	{
-		goCall: "vgpuTypeGetName",
+		goCall: "GetLicenseStatus",
+		anyOf: []string{
+			"nvmlVgpuInstanceGetLicenseInfo_v2",
+			"nvmlVgpuInstanceGetLicenseInfo",
+			"nvmlVgpuInstanceGetLicenseStatus",
+		},
+		serves: "vgpu_licensed on older drivers",
+	},
+	{
+		goCall: "GetName",
 		anyOf:  []string{"nvmlVgpuTypeGetName"},
-		serves: "the type label of vgpu_instance_info and vgpu_type_max_instances",
+		serves: "vgpu_info type label",
 	},
 	{
-		goCall: "vgpuTypeGetFramebufferSize",
+		goCall: "GetFramebufferSize",
 		anyOf:  []string{"nvmlVgpuTypeGetFramebufferSize"},
-		serves: "vgpu_instance_memory_total_bytes",
-	},
-	{
-		goCall: "vgpuTypeGetMaxInstances",
-		anyOf:  []string{"nvmlVgpuTypeGetMaxInstances"},
-		serves: "vgpu_type_max_instances",
+		serves: "vgpu_memory_total_bytes",
 	},
 }

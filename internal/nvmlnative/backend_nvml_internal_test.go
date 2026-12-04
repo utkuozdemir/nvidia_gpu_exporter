@@ -21,7 +21,6 @@ import (
 
 	"github.com/utkuozdemir/nvidia_gpu_exporter/internal/collect"
 	"github.com/utkuozdemir/nvidia_gpu_exporter/internal/nvidiasmi"
-	binding "github.com/utkuozdemir/nvidia_gpu_exporter/internal/nvmlnative/nvml"
 )
 
 // fakeAPI counts init/shutdown calls and serves the given devices. The mock
@@ -65,28 +64,6 @@ func (f *fakeAPI) api() nvmlAPI {
 		deviceGetProcessesUtilizationInfo: func(nvml.Device, uint64) ([]nvml.ProcessUtilizationInfo_v1, nvml.Return) {
 			return nil, nvml.ERROR_FUNCTION_NOT_FOUND
 		},
-		// the host vGPU seam answers "not a vGPU host" unless a test
-		// installs a fakeVGPU over it
-		deviceGetActiveVgpus: func(nvml.Device) ([]uint32, nvml.Return) { return nil, nvml.ERROR_NOT_SUPPORTED },
-		deviceGetVgpuUtilization: func(nvml.Device, uint64) (uint32, []binding.VgpuInstanceUtilization, nvml.Return) {
-			return 0, nil, nvml.ERROR_NOT_SUPPORTED
-		},
-		deviceGetVgpuInstancesUtilizationInfo: func(
-			nvml.Device, uint64,
-		) (uint32, []binding.VgpuInstanceUtilization, nvml.Return) {
-			return 0, nil, nvml.ERROR_NOT_SUPPORTED
-		},
-		vgpuInstanceGetVMID:     func(uint32) (string, uint32, nvml.Return) { return "", 0, nvml.ERROR_NOT_SUPPORTED },
-		vgpuInstanceGetUUID:     func(uint32) (string, nvml.Return) { return "", nvml.ERROR_NOT_SUPPORTED },
-		vgpuInstanceGetMdevUUID: func(uint32) (string, nvml.Return) { return "", nvml.ERROR_NOT_SUPPORTED },
-		vgpuInstanceGetType:     func(uint32) (uint32, nvml.Return) { return 0, nvml.ERROR_NOT_SUPPORTED },
-		vgpuInstanceGetFbUsage:  func(uint32) (uint64, nvml.Return) { return 0, nvml.ERROR_NOT_SUPPORTED },
-		vgpuInstanceGetLicenseInfo: func(uint32) (binding.VgpuLicenseInfo, nvml.Return) {
-			return binding.VgpuLicenseInfo{}, nvml.ERROR_NOT_SUPPORTED
-		},
-		vgpuTypeGetName:            func(uint32) (string, nvml.Return) { return "", nvml.ERROR_NOT_SUPPORTED },
-		vgpuTypeGetFramebufferSize: func(uint32) (uint64, nvml.Return) { return 0, nvml.ERROR_NOT_SUPPORTED },
-		vgpuTypeGetMaxInstances:    func(nvml.Device, uint32) (uint32, nvml.Return) { return 0, nvml.ERROR_NOT_SUPPORTED },
 	}
 }
 

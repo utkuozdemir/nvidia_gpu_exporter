@@ -777,9 +777,11 @@ var nvmlOnlyFamilyPrefixes = []string{
 	// render as nvidia_smi_vgpu_*_capability_*, and those must stay under
 	// the parity requirement. Present only on a hypervisor host in vGPU
 	// mode, so nothing asserts their presence here.
-	"nvidia_smi_vgpu_instance_",
+	"nvidia_smi_vgpu_info",
+	"nvidia_smi_vgpu_memory_",
+	"nvidia_smi_vgpu_licensed",
+	"nvidia_smi_vgpu_utilization_",
 	"nvidia_smi_vgpu_instances",
-	"nvidia_smi_vgpu_type_",
 	// xid series appear only after an event is observed, so their presence
 	// is asserted by the GPU-box runbook (which triggers a real XID), not
 	// here

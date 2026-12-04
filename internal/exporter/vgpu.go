@@ -20,7 +20,6 @@ type vgpuDescs struct {
 	utilJPEG    *prometheus.Desc
 	utilOFA     *prometheus.Desc
 	instances   *prometheus.Desc
-	typeMax     *prometheus.Desc
 }
 
 // all lists the bundled descriptors, for Describe.
@@ -32,87 +31,69 @@ func (v *vgpuDescs) all() []*prometheus.Desc {
 	return []*prometheus.Desc{
 		v.info, v.memTotal, v.memUsed, v.licensed,
 		v.utilGPU, v.utilMemory, v.utilEncoder, v.utilDecoder, v.utilJPEG, v.utilOFA,
-		v.instances, v.typeMax,
+		v.instances,
 	}
 }
 
-// newVGPUDescs builds the hypervisor-host vGPU descriptors, nil when the
-// feature is disabled. The per-instance value series carry the VM uuid next
-// to the vGPU's own, so a guest's series are selectable without a join
-// against the info series.
+// newVGPUDescs builds the hypervisor-host vGPU descriptors, nil when disabled.
+// Value series use (uuid, vgpu_uuid) to match the MIG families, while vm_id
+// and type stay on vgpu_info.
 func newVGPUDescs(prefix string, enabled bool) *vgpuDescs {
 	if !enabled {
 		return nil
 	}
 
-	instanceDesc := func(name, help string) *prometheus.Desc {
+	valueLabels := []string{uuidLabel, "vgpu_uuid"}
+
+	valueDesc := func(name, help string) *prometheus.Desc {
 		return prometheus.NewDesc(
-			prometheus.BuildFQName(prefix, "", "vgpu_instance_"+name),
+			prometheus.BuildFQName(prefix, "", "vgpu_"+name),
 			help,
-			[]string{uuidLabel, "vgpu_uuid", "vm_uuid"},
+			valueLabels,
 			nil)
 	}
 
 	utilDesc := func(engine, help string) *prometheus.Desc {
-		return instanceDesc("utilization_"+engine+"_ratio",
-			help+" As the host driver reports it over the last few seconds, "+
-				"absent when it returns no reading for the vGPU.")
+		return valueDesc("utilization_"+engine+"_ratio",
+			help+" Reported over the last few seconds, absent when the driver returns no reading.")
 	}
 
-	descs := newVGPUCapacityDescs(prefix)
-
-	descs.info = prometheus.NewDesc(
-		prometheus.BuildFQName(prefix, "", "vgpu_instance_info"),
-		"A metric with a constant '1' value labeled by the identity of a vGPU active on "+
-			"this hypervisor host: the physical GPU's uuid, the vGPU's own uuid and "+
-			"driver id, the uuid of the VM it is attached to, its vGPU type and its "+
-			"mediated device uuid.",
-		[]string{uuidLabel, "vgpu_uuid", "vgpu_id", "vm_uuid", "type", "mdev_uuid"},
-		nil)
-	descs.memTotal = instanceDesc("memory_total_bytes",
-		"Framebuffer size of the vGPU, fixed by its vGPU type.")
-	descs.memUsed = instanceDesc("memory_used_bytes",
-		"Framebuffer the guest currently uses on the vGPU.")
-	descs.licensed = instanceDesc("licensed",
-		"Whether the vGPU's guest currently holds a vGPU license (1 = licensed, 0 = not). "+
-			"Absent while the guest runs no NVIDIA driver.")
-	descs.utilGPU = utilDesc("gpu", "Fraction of time the vGPU's graphics/compute engines were busy.")
-	descs.utilMemory = utilDesc("memory", "Fraction of time the vGPU's framebuffer was being read or written.")
-	descs.utilEncoder = utilDesc("encoder", "Fraction of time the vGPU's video encoder was busy.")
-	descs.utilDecoder = utilDesc("decoder", "Fraction of time the vGPU's video decoder was busy.")
-	descs.utilJPEG = utilDesc("jpeg", "Fraction of time the vGPU's JPEG engine was busy.")
-	descs.utilOFA = utilDesc("ofa", "Fraction of time the vGPU's optical flow accelerator was busy.")
-
-	return descs
-}
-
-// newVGPUCapacityDescs builds the per-GPU vGPU capacity descriptors.
-func newVGPUCapacityDescs(prefix string) *vgpuDescs {
 	return &vgpuDescs{
+		info: prometheus.NewDesc(
+			prometheus.BuildFQName(prefix, "", "vgpu_info"),
+			"Constant '1' gauge with the physical GPU UUID, vGPU UUID, VM ID, and vGPU profile name.",
+			[]string{uuidLabel, "vgpu_uuid", "vm_id", "type"},
+			nil),
+		memTotal: valueDesc("memory_total_bytes",
+			"Total framebuffer size of the vGPU profile in bytes."),
+		memUsed: valueDesc("memory_used_bytes",
+			"Framebuffer memory currently used by the guest on the vGPU in bytes."),
+		licensed: valueDesc("licensed",
+			"Whether the vGPU guest holds a vGPU license (1 = licensed, 0 = unlicensed). "+
+				"Absent when the driver reports no license state."),
+		utilGPU:     utilDesc("gpu", "Fraction of time the vGPU graphics/compute engines were busy."),
+		utilMemory:  utilDesc("memory", "Fraction of time the vGPU framebuffer was read or written."),
+		utilEncoder: utilDesc("encoder", "Fraction of time the vGPU video encoder was busy."),
+		utilDecoder: utilDesc("decoder", "Fraction of time the vGPU video decoder was busy."),
+		utilJPEG:    utilDesc("jpeg", "Fraction of time the vGPU JPEG engine was busy."),
+		utilOFA:     utilDesc("ofa", "Fraction of time the vGPU optical flow accelerator was busy."),
 		instances: prometheus.NewDesc(
 			prometheus.BuildFQName(prefix, "", "vgpu_instances"),
-			"Number of vGPUs active on the hypervisor host GPU.",
+			"Number of active vGPUs on the hypervisor host GPU.",
 			[]string{uuidLabel},
-			nil),
-		typeMax: prometheus.NewDesc(
-			prometheus.BuildFQName(prefix, "", "vgpu_type_max_instances"),
-			"Maximum number of vGPUs of this vGPU type the hypervisor host GPU can host. "+
-				"Exported for the vGPU types that have a vGPU active on the GPU.",
-			[]string{uuidLabel, "type"},
 			nil),
 	}
 }
 
 // renderVGPUExtras emits the hypervisor-host vGPU families. Every series is
-// emitted at most once: a repeated instance, GPU or type keeps its first
-// reading, because a duplicate series would fail the whole scrape.
+// emitted at most once: a repeated instance or GPU keeps its first reading,
+// because a duplicate series would fail the whole scrape.
 func (e *GPUExporter) renderVGPUExtras(metricCh chan<- prometheus.Metric, extras collect.Extras) {
 	if e.vgpuDescs == nil {
 		return
 	}
 
 	emitted := map[string]bool{}
-	emittedTypes := map[string]bool{}
 
 	for _, instance := range extras.VGPUInstances {
 		key := instance.ParentUUID + "/" + instance.UUID
@@ -123,18 +104,6 @@ func (e *GPUExporter) renderVGPUExtras(metricCh chan<- prometheus.Metric, extras
 		emitted[key] = true
 
 		e.renderVGPUInstance(metricCh, instance)
-
-		// the type limit is a property of the (GPU, type) pair, read through
-		// the vGPUs of that type: an unnamed type has no label to carry it
-		typeKey := instance.ParentUUID + "/" + instance.Type
-		if instance.Type == "" || instance.TypeMaxInstances == nil || emittedTypes[typeKey] {
-			continue
-		}
-
-		emittedTypes[typeKey] = true
-
-		e.sendLabeledGauge(metricCh, e.vgpuDescs.typeMax, float64(*instance.TypeMaxInstances),
-			instance.ParentUUID, instance.Type)
 	}
 
 	emittedGPUs := map[string]bool{}
@@ -152,12 +121,12 @@ func (e *GPUExporter) renderVGPUExtras(metricCh chan<- prometheus.Metric, extras
 }
 
 // renderVGPUInstance emits one vGPU's info series, then whichever of its
-// memory and utilization values the host driver could report.
+// memory, license and utilization values the host driver could report.
 func (e *GPUExporter) renderVGPUInstance(metricCh chan<- prometheus.Metric, instance collect.VGPUInstance) {
 	e.sendLabeledGauge(metricCh, e.vgpuDescs.info, 1,
-		instance.ParentUUID, instance.UUID, instance.ID, instance.VMUUID, instance.Type, instance.MdevUUID)
+		instance.ParentUUID, instance.UUID, instance.VMID, instance.Type)
 
-	labels := []string{instance.ParentUUID, instance.UUID, instance.VMUUID}
+	labels := []string{instance.ParentUUID, instance.UUID}
 
 	if instance.MemoryTotal != nil {
 		e.sendLabeledGauge(metricCh, e.vgpuDescs.memTotal, float64(*instance.MemoryTotal), labels...)
