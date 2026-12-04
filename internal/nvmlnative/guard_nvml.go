@@ -117,7 +117,9 @@ type device interface {
 
 	// raw exposes the underlying handle for the few places that must match
 	// identities go-nvml hands back to us (the XID watcher keys events by the
-	// device it registered). It must never be used to make a call.
+	// device it registered) and for the Linux-only avail.has-guarded host
+	// vGPU calls whose types do not exist on Windows. It must never be used to
+	// make an unguarded call.
 	raw() nvml.Device
 }
 

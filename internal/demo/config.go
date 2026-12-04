@@ -30,8 +30,8 @@ type extrasConfig struct {
 	// MIG lists per-GPU MIG topologies, keyed by the simulated GPU's list
 	// index (the same keying as the fake's per-GPU overrides).
 	MIG []migGPUConfig `yaml:"mig"`
-	// VGPU lists the GPUs simulated as hypervisor hosts in vGPU mode, with
-	// the vGPUs placed on each, keyed like MIG.
+	// VGPU lists GPUs simulated as hypervisor hosts in vGPU mode, indexed by
+	// GPU list index like MIG.
 	VGPU []vgpuGPUConfig `yaml:"vgpu"`
 	// EnergyFallbackPowerWatts integrates the energy counter when the GPU
 	// query does not include the power field (an explicit field selection

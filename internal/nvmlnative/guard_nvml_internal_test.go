@@ -98,7 +98,7 @@ func TestGuardedSymbolsMatchTheGuard(t *testing.T) {
 
 	for _, name := range []string{
 		"guard_nvml.go", "backend_nvml.go", "extras_nvml.go", "field_extras_nvml.go",
-		"mig_nvml.go", "runtimepm_linux.go", "vgpu_nvml.go", "xid_nvml.go",
+		"mig_nvml.go", "runtimepm_linux.go", "vgpu_linux.go", "xid_nvml.go",
 	} {
 		part, err := os.ReadFile(name)
 		require.NoError(t, err)

@@ -203,74 +203,55 @@ Container note: full visibility under MIG, including per-process metrics, requir
 
 ### vGPU instances on hypervisor hosts
 
-On a hypervisor host whose GPU is in host vGPU mode
-(`nvidia_smi_virtualization_mode` is `3`), the NVML backend also exports one
-set of series per vGPU running on the GPU, read from the host driver. This
-covers guests the exporter cannot run inside, such as tenant virtual machines.
-Nothing to configure, the series appear when the GPU is in that mode. Linux
-only: the Windows build does not bind these driver calls, and the `exec`
-backend does not serve them.
+When a physical GPU on a Linux hypervisor host is in host vGPU mode
+(`nvidia_smi_virtualization_mode` is `3`), the `nvml` backend exports metrics for
+each active vGPU. This gives visibility into tenant virtual machines from the
+host without installing an exporter inside each guest.
 
-- `nvidia_smi_vgpu_instance_info{uuid, vgpu_uuid, vgpu_id, vm_uuid, type, mdev_uuid}`
-  (constant `1`): the identity of each active vGPU. `uuid` is the physical
-  GPU's, so vGPU series join with all per-GPU series. `vgpu_uuid` and
-  `vgpu_id` are the vGPU's own uuid and driver id, `vm_uuid` is the uuid of
-  the virtual machine it is attached to (the libvirt domain uuid on KVM),
-  `type` is the vGPU type name and `mdev_uuid` the mediated device uuid the
-  driver reports. `vm_uuid` is empty on hypervisors where the driver
-  identifies the VM by a domain id instead of a uuid.
-- `nvidia_smi_vgpu_instance_memory_total_bytes{uuid, vgpu_uuid, vm_uuid}` and
-  `nvidia_smi_vgpu_instance_memory_used_bytes{uuid, vgpu_uuid, vm_uuid}`
-  (gauges): the framebuffer size fixed by the vGPU type
-  (`nvmlVgpuTypeGetFramebufferSize`) and the framebuffer the guest currently
-  uses (`nvmlVgpuInstanceGetFbUsage`). A guest with no NVIDIA driver loaded
-  reports `0` used.
-- `nvidia_smi_vgpu_instance_licensed{uuid, vgpu_uuid, vm_uuid}` (gauge, `1`
-  or `0`): whether the vGPU's guest currently holds a vGPU license
-  (`nvmlVgpuInstanceGetLicenseInfo_v2`). Absent while the guest runs no
-  NVIDIA driver, since it then has no license state to report, and on
-  drivers older than R525.
-- `nvidia_smi_vgpu_instance_utilization_{gpu,memory,encoder,decoder,jpeg,ofa}_ratio{uuid, vgpu_uuid, vm_uuid}`
-  (gauges, `0.0` to `1.0`): the vGPU's utilization per engine, as the host
-  driver reports it over the last few seconds
-  (`nvmlDeviceGetVgpuInstancesUtilizationInfo`). An idle vGPU reads `0`.
-  Drivers older than R550 serve it through `nvmlDeviceGetVgpuUtilization`,
-  which does not report the `jpeg` and `ofa` engines.
-- `nvidia_smi_vgpu_instances{uuid}` (gauge): the number of vGPUs active on
-  the GPU, `0` on a host GPU with none.
-- `nvidia_smi_vgpu_type_max_instances{uuid, type}` (gauge): how many vGPUs
-  of a vGPU type the GPU can host at most (`nvmlVgpuTypeGetMaxInstances`).
-  Exported for the vGPU types that have a vGPU active on the GPU, not for
-  every type the GPU supports, so a host GPU with no vGPU has no such series.
+These families are enabled automatically on Linux when a GPU is in host vGPU
+mode. They are not available on Windows or in the `exec` backend.
 
-A few details worth knowing:
+- `nvidia_smi_vgpu_info{uuid, vgpu_uuid, vm_id, type}` (gauge, constant `1`):
+  identity of each active vGPU. `uuid` matches the physical GPU. `vgpu_uuid` is
+  the vGPU UUID. `vm_id` is the VM identifier from the driver (a UUID on KVM or
+  a hypervisor domain ID). `type` is the vGPU profile name.
+- `nvidia_smi_vgpu_memory_total_bytes{uuid, vgpu_uuid}` and
+  `nvidia_smi_vgpu_memory_used_bytes{uuid, vgpu_uuid}` (gauges): total
+  framebuffer size for the vGPU profile (`nvmlVgpuTypeGetFramebufferSize`) and
+  framebuffer memory currently used by the guest (`nvmlVgpuInstanceGetFbUsage`).
+- `nvidia_smi_vgpu_licensed{uuid, vgpu_uuid}` (gauge, `1` or `0`): whether the
+  guest holds a vGPU license (`nvmlVgpuInstanceGetLicenseInfo_v2`, falling back
+  to `nvmlVgpuInstanceGetLicenseInfo` or `nvmlVgpuInstanceGetLicenseStatus`).
+  Absent when the driver reports no license state for the guest, such as when no
+  NVIDIA driver is loaded in the guest.
+- `nvidia_smi_vgpu_utilization_{gpu,memory,encoder,decoder,jpeg,ofa}_ratio{uuid, vgpu_uuid}`
+  (gauges, `0.0` to `1.0`): recent engine utilization of the vGPU from the host
+  driver (`nvmlDeviceGetVgpuInstancesUtilizationInfo`). An idle vGPU reports `0`.
+  On drivers older than R550, `nvmlDeviceGetVgpuUtilization` is used instead, so
+  `jpeg` and `ofa` are absent.
+- `nvidia_smi_vgpu_instances{uuid}` (gauge): number of active vGPUs on the
+  physical GPU, or `0` when none are running.
 
-- The per-vGPU value series carry `vm_uuid` directly, so one guest's series
-  can be selected without a join. The other identity labels live on
-  `vgpu_instance_info` and join on `(uuid, vgpu_uuid)`.
-- A value the driver cannot report is omitted, never exported as `0`. The
-  utilization series of a vGPU are absent when the driver returns no reading
-  for it, and `mdev_uuid` is empty on hosts whose driver does not report one.
-- These are the host driver's figures, and need not equal what `nvidia-smi`
-  prints inside the guest.
+Behavior notes:
 
-To show a guest's GPU utilization next to the physical GPU's name:
+- `vm_id` and `type` live only on `nvidia_smi_vgpu_info`. Join value series with
+  `nvidia_smi_vgpu_info` on `(uuid, vgpu_uuid)`, like `nvidia_smi_mig_info`.
+- If the driver cannot report a value or returns no utilization sample for a
+  vGPU, that series is omitted instead of exported as `0`.
+- On a vGPU host, whole-GPU `nvidia_smi_memory_used_bytes` reflects host
+  reservations for allocated vGPUs rather than guest memory usage. A vGPU
+  profile's nominal `nvidia_smi_vgpu_memory_total_bytes` can also exceed the
+  physical GPU's `nvidia_smi_memory_total_bytes`.
+- These figures come from the host driver and can differ from what `nvidia-smi`
+  reports inside the guest.
+
+To show a guest's GPU utilization next to its VM ID and physical GPU name:
 
 ```text
-nvidia_smi_vgpu_instance_utilization_gpu_ratio
-  * on(uuid) group_left(index, name) nvidia_smi_gpu_info
+nvidia_smi_vgpu_utilization_gpu_ratio
+  * on(job, instance, uuid, vgpu_uuid) group_left(vm_id, type) nvidia_smi_vgpu_info
+  * on(job, instance, uuid) group_left(index, name) nvidia_smi_gpu_info
 ```
-
-To count the free slots of one vGPU type on each GPU:
-
-```text
-nvidia_smi_vgpu_type_max_instances{type="NVIDIA L40S-24Q"}
-  - on(uuid) group_left() nvidia_smi_vgpu_instances
-```
-
-The second query assumes every vGPU on the GPU is of that type, which holds
-while the host places one vGPU type per GPU. A GPU with no vGPU has no limit
-series and is missing from the result.
 
 ### XID errors
 

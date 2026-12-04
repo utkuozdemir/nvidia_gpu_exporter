@@ -120,55 +120,62 @@ import (
 )
 
 type (
-	BAR1Memory                  = gonvml.BAR1Memory
-	BBXTimeData_v1              = gonvml.BBXTimeData_v1
-	C2cModeInfo_v1              = gonvml.C2cModeInfo_v1
-	ClockType                   = gonvml.ClockType
-	ComputeMode                 = gonvml.ComputeMode
-	Device                      = gonvml.Device
-	DeviceAddressingMode        = gonvml.DeviceAddressingMode
-	DevicePowerMizerModes_v1    = gonvml.DevicePowerMizerModes_v1
-	DramEncryptionInfo          = gonvml.DramEncryptionInfo
-	DriverModel                 = gonvml.DriverModel
-	EccCounterType              = gonvml.EccCounterType
-	EccSramErrorStatus          = gonvml.EccSramErrorStatus
-	EnableState                 = gonvml.EnableState
-	EventData                   = gonvml.EventData
-	EventSet                    = gonvml.EventSet
-	FanControlPolicy            = gonvml.FanControlPolicy
-	FieldValue                  = gonvml.FieldValue
-	GpmMetric                   = gonvml.GpmMetric
-	GpmMetricMetricInfo         = gonvml.GpmMetricMetricInfo
-	GpmMetricsGetType           = gonvml.GpmMetricsGetType
-	GpmSample                   = gonvml.GpmSample
-	GpmSupport                  = gonvml.GpmSupport
-	GpuFabricInfo_v2            = gonvml.GpuFabricInfo_v2
-	GpuOperationMode            = gonvml.GpuOperationMode
-	GpuVirtualizationMode       = gonvml.GpuVirtualizationMode
-	InforomObject               = gonvml.InforomObject
-	MarginTemperature           = gonvml.MarginTemperature
-	Memory                      = gonvml.Memory
-	Memory_v2                   = gonvml.Memory_v2
-	MemoryErrorType             = gonvml.MemoryErrorType
-	MemoryLocation              = gonvml.MemoryLocation
-	PageRetirementCause         = gonvml.PageRetirementCause
-	PcieUtilCounter             = gonvml.PcieUtilCounter
-	PciInfo                     = gonvml.PciInfo
-	PciInfoExt                  = gonvml.PciInfoExt
-	PlatformInfo                = gonvml.PlatformInfo
-	PowerSource                 = gonvml.PowerSource
-	ProcessInfo                 = gonvml.ProcessInfo
-	ProcessUtilizationInfo_v1   = gonvml.ProcessUtilizationInfo_v1
-	ProcessUtilizationSample    = gonvml.ProcessUtilizationSample
-	Pstates                     = gonvml.Pstates
-	RemappedRowsInfo_v2         = gonvml.RemappedRowsInfo_v2
-	RepairStatus                = gonvml.RepairStatus
-	Return                      = gonvml.Return
-	RowRemapperHistogramValues  = gonvml.RowRemapperHistogramValues
-	TemperatureSensors          = gonvml.TemperatureSensors
-	TemperatureThresholds       = gonvml.TemperatureThresholds
-	UnrepairableMemoryStatus_v1 = gonvml.UnrepairableMemoryStatus_v1
-	Utilization                 = gonvml.Utilization
+	BAR1Memory                    = gonvml.BAR1Memory
+	BBXTimeData_v1                = gonvml.BBXTimeData_v1
+	C2cModeInfo_v1                = gonvml.C2cModeInfo_v1
+	ClockType                     = gonvml.ClockType
+	ComputeMode                   = gonvml.ComputeMode
+	Device                        = gonvml.Device
+	DeviceAddressingMode          = gonvml.DeviceAddressingMode
+	DevicePowerMizerModes_v1      = gonvml.DevicePowerMizerModes_v1
+	DramEncryptionInfo            = gonvml.DramEncryptionInfo
+	DriverModel                   = gonvml.DriverModel
+	EccCounterType                = gonvml.EccCounterType
+	EccSramErrorStatus            = gonvml.EccSramErrorStatus
+	EnableState                   = gonvml.EnableState
+	EventData                     = gonvml.EventData
+	EventSet                      = gonvml.EventSet
+	FanControlPolicy              = gonvml.FanControlPolicy
+	FieldValue                    = gonvml.FieldValue
+	GpmMetric                     = gonvml.GpmMetric
+	GpmMetricMetricInfo           = gonvml.GpmMetricMetricInfo
+	GpmMetricsGetType             = gonvml.GpmMetricsGetType
+	GpmSample                     = gonvml.GpmSample
+	GpmSupport                    = gonvml.GpmSupport
+	GpuFabricInfo_v2              = gonvml.GpuFabricInfo_v2
+	GpuOperationMode              = gonvml.GpuOperationMode
+	GpuVirtualizationMode         = gonvml.GpuVirtualizationMode
+	InforomObject                 = gonvml.InforomObject
+	MarginTemperature             = gonvml.MarginTemperature
+	Memory                        = gonvml.Memory
+	Memory_v2                     = gonvml.Memory_v2
+	MemoryErrorType               = gonvml.MemoryErrorType
+	MemoryLocation                = gonvml.MemoryLocation
+	PageRetirementCause           = gonvml.PageRetirementCause
+	PcieUtilCounter               = gonvml.PcieUtilCounter
+	PciInfo                       = gonvml.PciInfo
+	PciInfoExt                    = gonvml.PciInfoExt
+	PlatformInfo                  = gonvml.PlatformInfo
+	PowerSource                   = gonvml.PowerSource
+	ProcessInfo                   = gonvml.ProcessInfo
+	ProcessUtilizationInfo_v1     = gonvml.ProcessUtilizationInfo_v1
+	ProcessUtilizationSample      = gonvml.ProcessUtilizationSample
+	Pstates                       = gonvml.Pstates
+	RemappedRowsInfo_v2           = gonvml.RemappedRowsInfo_v2
+	RepairStatus                  = gonvml.RepairStatus
+	Return                        = gonvml.Return
+	RowRemapperHistogramValues    = gonvml.RowRemapperHistogramValues
+	TemperatureSensors            = gonvml.TemperatureSensors
+	TemperatureThresholds         = gonvml.TemperatureThresholds
+	UnrepairableMemoryStatus_v1   = gonvml.UnrepairableMemoryStatus_v1
+	Utilization                   = gonvml.Utilization
+	Value                         = gonvml.Value
+	ValueType                     = gonvml.ValueType
+	VgpuInstance                  = gonvml.VgpuInstance
+	VgpuInstanceUtilizationSample = gonvml.VgpuInstanceUtilizationSample
+	VgpuLicenseInfo               = gonvml.VgpuLicenseInfo
+	VgpuTypeId                    = gonvml.VgpuTypeId
+	VgpuVmIdType                  = gonvml.VgpuVmIdType
 )
 
 const (
@@ -290,6 +297,9 @@ const (
 	VALUE_TYPE_UNSIGNED_INT       = gonvml.VALUE_TYPE_UNSIGNED_INT
 	VALUE_TYPE_UNSIGNED_LONG      = gonvml.VALUE_TYPE_UNSIGNED_LONG
 	VALUE_TYPE_UNSIGNED_LONG_LONG = gonvml.VALUE_TYPE_UNSIGNED_LONG_LONG
+
+	VGPU_VM_ID_DOMAIN_ID = gonvml.VGPU_VM_ID_DOMAIN_ID
+	VGPU_VM_ID_UUID      = gonvml.VGPU_VM_ID_UUID
 )
 
 //nolint:gochecknoglobals // thin pass-through to go-nvml on Linux

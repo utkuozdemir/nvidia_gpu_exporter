@@ -216,7 +216,7 @@ What each backend supports (`demo` serves synthetic data, see [Demo mode](#demo-
 | Aggregate NVLink counters (`nvlink_tx_bytes_total`, `nvlink_rx_bytes_total`) | yes | no | yes |
 | Whole-GPU GPM activity ratios (`*_activity_ratio`, `sm_occupancy_ratio`, `dram_bandwidth_utilization_ratio`) | yes | no | yes |
 | Per-MIG-instance metrics (`mig_info`, `mig_memory_*`, `mig_*_ratio`) | yes | no | yes |
-| Hypervisor-host vGPU metrics (`vgpu_instance_*`, `vgpu_instances`, `vgpu_type_max_instances`) | Linux | no | yes |
+| Hypervisor-host vGPU metrics (`vgpu_info`, `vgpu_memory_*`, `vgpu_licensed`, `vgpu_utilization_*`, `vgpu_instances`) | Linux | no | yes |
 | XID and MIG XID error counters and watcher status (`xid_errors_total`, `mig_xid_errors_total`, `xid_watcher_enabled`) | yes | no | yes |
 | Collection status metric | `nvml_return_code` | `command_exit_code` | `nvml_return_code` |
 | Custom command, remote scraping (`--nvidia-smi-command`, ssh, sudo) | no | yes | no |
@@ -241,7 +241,7 @@ Other notes on `nvml`:
 - On non-MIG Hopper and newer GPUs where GPM is supported, `nvidia_smi_pcie_throughput_{tx,rx}_bytes_per_second` is exported by default from the cross-cycle GPM sample without blocking. `--collect.pcie-throughput` enables the fallback `GetPcieThroughput` path on GPUs without whole-GPU GPM (pre-Hopper or MIG-enabled GPUs), where TX and RX are sampled over two consecutive 20ms counter windows, adding roughly 40ms per GPU to each collection cycle (about 320ms on an 8-GPU node). Pairing `--collect.pcie-throughput` with `--collect.interval` keeps scrapes unaffected on GPUs that use the 20ms counter path.
 - On Windows under the WDDM driver model, NVML event registration returns `ERROR_NOT_SUPPORTED`. The exporter sets `nvidia_smi_xid_watcher_enabled` to `0`, logs a warning at startup, and serves all other families normally.
 - The `nvml` backend switches from `clocks_throttle_reasons_*` to `clocks_event_reasons_*` at driver 535 to match `nvidia-smi`.
-- On a hypervisor host with a GPU in host vGPU mode, the per-vGPU and vGPU capacity families are exported with nothing to configure (see [METRICS.md](METRICS.md#vgpu-instances-on-hypervisor-hosts)). They are Linux only, and other hosts make no extra driver call for them.
+- On a Linux hypervisor host, GPUs in host vGPU mode automatically export per-vGPU metrics and `nvidia_smi_vgpu_instances` (see [METRICS.md](METRICS.md#vgpu-instances-on-hypervisor-hosts)). Other GPUs make no extra driver calls for them.
 - Passing `--collect.backend=nvml` to a static Linux or macOS binary, or combining a backend with a flag or query field it does not support (such as `--nvidia-smi-command` on `nvml`), fails at startup.
 
 ## Per-process GPU metrics
@@ -404,7 +404,6 @@ extras:
   vgpu:
     - gpu: 1         # simulated as a hypervisor host GPU in vGPU mode
       type: NVIDIA H200-70C  # size is read from the name, or set memory-total-bytes
-      max-instances: 2       # defaults to the number of instances
       instances:
         - {busy: true}
         - {}
@@ -421,5 +420,5 @@ Differences from the real `nvml` backend worth knowing when developing dashboard
 - PCIe throughput is always on for every GPU in `demo` mode, whereas on `nvml` it is exported by default only on non-MIG GPUs with GPM and requires `--collect.pcie-throughput` elsewhere.
 - Per-process utilization is synthesized on every GPU in `demo` mode so a single card can exercise both MIG and process panels at once, whereas `nvml` omits `*_app_*_utilization_ratio` on MIG-enabled GPUs.
 - C2C families (`nvidia_smi_c2c_links`, `nvidia_smi_c2c_active_links`, `nvidia_smi_c2c_throughput_*`) and signed T.Limit thresholds (`nvidia_smi_temperature_tlimit_threshold_*`) are not synthesized in `demo` mode because the default demo topology simulates PCIe GPUs with absolute thermal thresholds.
-- A simulated vGPU host GPU places one vGPU type (the configured one, whose name is free text), whereas a real GPU can carry whichever types its driver supports. Every simulated vGPU reports utilization on every collection, whereas on `nvml` a vGPU has no utilization series when the driver returns no reading for it. A GPU cannot carry both a `mig` and a `vgpu` entry.
+- A simulated vGPU host GPU uses one configured vGPU type, whereas a real GPU can host any supported type. Every simulated vGPU reports utilization on every cycle, whereas `nvml` omits utilization series when the driver returns no reading. A GPU cannot have both a `mig` and a `vgpu` entry.
 - For deterministic values across runs, set `extras.seed` and `fluctuate: false`.

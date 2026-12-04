@@ -2,7 +2,6 @@ package demo
 
 import (
 	"crypto/sha256"
-	"encoding/binary"
 	"fmt"
 	"regexp"
 	"strconv"
@@ -20,20 +19,15 @@ type vgpuGPUConfig struct {
 	GPU int `yaml:"gpu"`
 	// Type is the vGPU type name (for example "NVIDIA L40S-24Q").
 	Type string `yaml:"type"`
-	// MemoryTotalBytes overrides the type's framebuffer size; the default is
-	// parsed from the size token ending the type name.
+	// MemoryTotalBytes overrides the profile framebuffer size. By default it is
+	// parsed from the size token at the end of Type.
 	MemoryTotalBytes uint64 `yaml:"memory-total-bytes"` //nolint:tagliatelle // kebab-case config keys
-	// MaxInstances is how many vGPUs of the type the GPU can host; the
-	// default is the number of configured instances, at least one.
-	MaxInstances int `yaml:"max-instances"` //nolint:tagliatelle // kebab-case config keys
-	// Instances are the vGPUs placed on the GPU; none simulates an empty
-	// host.
+	// Instances are the vGPUs placed on the GPU. Empty simulates an empty host.
 	Instances []vgpuInstanceConfig `yaml:"instances"`
 }
 
-// vgpuInstanceConfig is one vGPU placed on a host GPU.
 type vgpuInstanceConfig struct {
-	// Busy marks a vGPU whose guest runs a workload; the others idle.
+	// Busy marks a vGPU running a workload instead of idling.
 	Busy bool `yaml:"busy"`
 }
 
@@ -97,15 +91,6 @@ func validateVGPUHost(gpu vgpuGPUConfig) error {
 			gpu.GPU, gpu.Type)
 	}
 
-	if gpu.MaxInstances < 0 {
-		return fmt.Errorf("vgpu entry for gpu %d has a negative max-instances", gpu.GPU)
-	}
-
-	if gpu.MaxInstances > 0 && len(gpu.Instances) > gpu.MaxInstances {
-		return fmt.Errorf("vgpu entry for gpu %d places %d instances, more than max-instances %d allows",
-			gpu.GPU, len(gpu.Instances), gpu.MaxInstances)
-	}
-
 	return nil
 }
 
@@ -116,10 +101,6 @@ func (c *extrasConfig) applyVGPUDefaults() {
 
 		if gpu.MemoryTotalBytes == 0 {
 			gpu.MemoryTotalBytes = vgpuTypeMemoryBytes(gpu.Type)
-		}
-
-		if gpu.MaxInstances == 0 {
-			gpu.MaxInstances = max(len(gpu.Instances), 1)
 		}
 	}
 }
@@ -184,20 +165,13 @@ func (b *Backend) synthVGPUInstance(
 	total := gpu.MemoryTotalBytes
 	used := uint64(b.rng.draw(usedShare) * float64(total))
 
-	//nolint:gosec // G115: validation rejects a negative max-instances
-	maxInstances := uint64(gpu.MaxInstances)
-
 	return collect.VGPUInstance{
 		ParentUUID:  parent,
 		UUID:        vgpuDemoUUID(parent, slot, "vgpu"),
-		ID:          vgpuDemoID(parent, slot),
-		VMUUID:      vgpuDemoUUID(parent, slot, "vm"),
+		VMID:        vgpuDemoUUID(parent, slot, "vm"),
 		Type:        gpu.Type,
-		MdevUUID:    vgpuDemoUUID(parent, slot, "mdev"),
 		MemoryTotal: &total,
 		MemoryUsed:  &used,
-
-		TypeMaxInstances: &maxInstances,
 
 		Licensed: new(true),
 		Utilization: &collect.VGPUUtilization{
@@ -212,18 +186,10 @@ func (b *Backend) synthVGPUInstance(
 }
 
 // vgpuDemoUUID derives a stable uuid for one aspect of a simulated vGPU (its
-// own, its VM's, its mediated device's) from the placement, so the series
-// keep their identity across cycles and restarts.
+// own or its VM's) from the placement, so the series keep their identity
+// across cycles and restarts.
 func vgpuDemoUUID(parent string, slot int, kind string) string {
 	sum := sha256.Sum256(fmt.Appendf(nil, "%s/%d/%s", parent, slot, kind))
 
 	return fmt.Sprintf("%x-%x-%x-%x-%x", sum[0:4], sum[4:6], sum[6:8], sum[8:10], sum[10:16])
-}
-
-// vgpuDemoID derives a stable numeric vGPU instance id, the shape the driver
-// hands out.
-func vgpuDemoID(parent string, slot int) string {
-	sum := sha256.Sum256(fmt.Appendf(nil, "%s/%d/id", parent, slot))
-
-	return strconv.FormatUint(uint64(binary.BigEndian.Uint32(sum[0:4])), 10)
 }
