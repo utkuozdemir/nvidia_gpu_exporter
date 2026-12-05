@@ -119,7 +119,7 @@ RUN --mount=type=cache,target=/root/.cache/go-build,id=nvidia_gpu_exporter/go-bu
     go test -run '^$' -tags gpu ./internal/integration/
 
 FROM base AS lint-docs
-COPY docs/CONFIGURE.md ./docs/CONFIGURE.md
+COPY docs/CONFIGURE.md docs/DEMO.md ./docs/
 RUN --mount=type=cache,target=/root/.cache/go-build,id=nvidia_gpu_exporter/go-build \
     --mount=type=cache,target=/go/pkg,id=nvidia_gpu_exporter/go-pkg \
     go run ./hack/gen-docs -check

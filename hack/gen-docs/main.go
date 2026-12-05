@@ -1,7 +1,7 @@
 // Command gen-docs updates the generated sections of docs/CONFIGURE.md (--help
-// output and embedded demo capture list).
+// output) and docs/DEMO.md (embedded demo capture list).
 //
-// Pass -check to verify that the committed file already matches without writing.
+// Pass -check to verify that the committed files already match without writing.
 package main
 
 import (
@@ -21,7 +21,10 @@ import (
 	"github.com/utkuozdemir/nvidia_gpu_exporter/internal/nvmlnative"
 )
 
-const configureDocPath = "docs/CONFIGURE.md"
+const (
+	configureDocPath = "docs/CONFIGURE.md"
+	demoDocPath      = "docs/DEMO.md"
+)
 
 func main() {
 	check := flag.Bool("check", false, "verify generated files are up to date without writing")
@@ -49,43 +52,56 @@ func run(check bool) error {
 
 	defer func() { _ = root.Close() }()
 
-	return syncConfigureDoc(root, check)
+	if err := syncConfigureDoc(root, check); err != nil {
+		return err
+	}
+
+	return syncDemoDoc(root, check)
 }
 
 func syncConfigureDoc(root *os.Root, check bool) error {
-	raw, err := root.ReadFile(configureDocPath)
-	if err != nil {
-		return fmt.Errorf("read %s: %w", configureDocPath, err)
-	}
-
 	helpText, err := renderHelp()
 	if err != nil {
 		return err
 	}
 
+	return syncDocSection(
+		root,
+		configureDocPath,
+		"--help block",
+		"This is the output of `nvidia_gpu_exporter --help`:\n\n```text\n",
+		"\n```\n",
+		helpText,
+		check,
+	)
+}
+
+func syncDemoDoc(root *os.Root, check bool) error {
 	capturesBlock, err := renderDemoCaptures()
 	if err != nil {
 		return err
 	}
 
-	updated, err := replaceBetween(
-		string(raw),
-		"This is the output of `nvidia_gpu_exporter --help`:\n\n```text\n",
-		"\n```\n",
-		helpText,
-	)
-	if err != nil {
-		return fmt.Errorf("%s (--help block): %w", configureDocPath, err)
-	}
-
-	updated, err = replaceBetween(
-		updated,
+	return syncDocSection(
+		root,
+		demoDocPath,
+		"demo captures block",
 		"```yaml\n# Embedded captures:\n",
 		"\nstate:",
 		capturesBlock,
+		check,
 	)
+}
+
+func syncDocSection(root *os.Root, path, section, startMarker, endMarker, replacement string, check bool) error {
+	raw, err := root.ReadFile(path)
 	if err != nil {
-		return fmt.Errorf("%s (demo captures block): %w", configureDocPath, err)
+		return fmt.Errorf("read %s: %w", path, err)
+	}
+
+	updated, err := replaceBetween(string(raw), startMarker, endMarker, replacement)
+	if err != nil {
+		return fmt.Errorf("%s (%s): %w", path, section, err)
 	}
 
 	if updated == string(raw) {
@@ -93,11 +109,11 @@ func syncConfigureDoc(root *os.Root, check bool) error {
 	}
 
 	if check {
-		return fmt.Errorf("%s is out of date, run: task docs", configureDocPath)
+		return fmt.Errorf("%s is out of date, run: task docs", path)
 	}
 
-	if err := root.WriteFile(configureDocPath, []byte(updated), 0o600); err != nil {
-		return fmt.Errorf("write %s: %w", configureDocPath, err)
+	if err := root.WriteFile(path, []byte(updated), 0o600); err != nil {
+		return fmt.Errorf("write %s: %w", path, err)
 	}
 
 	return nil

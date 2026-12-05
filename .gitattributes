@@ -9,5 +9,6 @@ internal/integration/testdata/*.metrics text eol=lf
 # conversion would silently change the input each entry replays.
 internal/*/testdata/fuzz/**  text eol=lf
 
-# hack/gen-docs matches multi-line LF markers in docs/CONFIGURE.md.
+# hack/gen-docs matches multi-line LF markers in these files.
 docs/CONFIGURE.md text eol=lf
+docs/DEMO.md text eol=lf

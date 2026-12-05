@@ -56,7 +56,7 @@ The exporter can report GPU memory and (on non-MIG GPUs) engine utilization per 
 
 On Kubernetes, those container IDs join with `kube-state-metrics` in PromQL to group per-process memory and utilization by namespace, pod and container, including when multiple pods time-slice a GPU.
 
-In containers this uses host PID visibility (`--pid=host` / `hostPID: true`), and needs no container runtime socket or Kubernetes API permissions. It is opt-in: see [Workload attribution in CONFIGURE.md](docs/CONFIGURE.md#workload-attribution) to enable it and [METRICS.md](docs/METRICS.md#workload-attribution-and-kubernetes-joins) for the PromQL queries.
+In containers this uses host PID visibility (`--pid=host` / `hostPID: true`), and needs no container runtime socket or Kubernetes API permissions. It is opt-in: see [WORKLOAD_ATTRIBUTION.md](docs/WORKLOAD_ATTRIBUTION.md) for the flags, metrics, Kubernetes joins, and `vLLM` queries.
 
 On Slurm HPC nodes, `--collect.slurm-jobs-dir` reads per-job allocation files written by Slurm Prolog and Epilog hooks and exports `nvidia_smi_slurm_job_info` (`job_id`, `job_user`, `job_partition`) for PromQL joins against per-GPU and MIG metrics. See [SLURM.md](docs/SLURM.md).
 
@@ -78,7 +78,7 @@ Demo mode serves realistic synthetic metrics covering the full NVML surface, wit
 nvidia_gpu_exporter --collect.backend demo
 ```
 
-By default it simulates two H200 GPUs with fluctuating values, a MIG topology, a hypervisor-host vGPU topology and an XID error history. The simulated setup is configurable, see [CONFIGURE.md](docs/CONFIGURE.md#demo-mode).
+By default it simulates two H200 GPUs with fluctuating values, a MIG topology, a hypervisor-host vGPU topology and an XID error history. The simulated setup is configurable, see [DEMO.md](docs/DEMO.md).
 
 ## Visualization
 
@@ -105,11 +105,13 @@ Import either by ID in Grafana (*Dashboards* - *New* - *Import*), or enable `gra
 
 Release artifacts, container images, and Helm charts are signed and carry GitHub build provenance attestations. See [INSTALL.md](docs/INSTALL.md#verifying-what-you-downloaded) for verification commands and [SECURITY_MODEL.md](docs/SECURITY_MODEL.md) for the security model.
 
-## Configuration and metrics
+## Documentation
 
-- [CONFIGURE.md](docs/CONFIGURE.md): flags, collection backends, per-process metrics and workload attribution, background collection, timeouts and `/-/gpu-healthy`.
-- [METRICS.md](docs/METRICS.md): metric families, labels, enum mappings, MIG and XID semantics, and Kubernetes / `vLLM` PromQL joins.
+- [CONFIGURE.md](docs/CONFIGURE.md): flags, collection backends, background collection, timeouts and `/-/gpu-healthy`.
+- [METRICS.md](docs/METRICS.md): metric families, labels, enum mappings, and MIG, vGPU, and XID semantics.
+- [WORKLOAD_ATTRIBUTION.md](docs/WORKLOAD_ATTRIBUTION.md): per-process metrics, container and systemd identity, MIG attribution, and Kubernetes / `vLLM` PromQL joins.
 - [SLURM.md](docs/SLURM.md): Slurm job attribution hooks, setup, `nvidia_smi_slurm_job_info`, and PromQL joins.
+- [DEMO.md](docs/DEMO.md): synthetic demo mode configuration and differences from the real `nvml` backend.
 
 ## Contributing
 

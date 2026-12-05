@@ -152,7 +152,7 @@ tasks:
       - ./hack/compose/screenshots.sh
 
   docs:
-    desc: regenerate docs/CONFIGURE.md sections and the chart README
+    desc: regenerate generated doc sections and the chart README
     cmds:
       - >-
         docker buildx build -f hack/dev.Dockerfile

@@ -62,7 +62,7 @@ Three invariants hold this together, and all three are easy to break by accident
   The nvml catalog exists to guarantee this schema compatibility for GPU query fields, and it stores the exact header strings `nvidia-smi` prints, not paraphrases of them.
   Declining to serve a field is allowed, and each backend preserves the precision and availability its source offers rather than rounding or dropping values to imitate another backend's formatting quirks.
 - The demo backend targets the nvml surface, not the exec one, closely enough that dashboards and alerts can be developed against it.
-  It approximates that surface without replicating it, and the differences are documented in the demo mode section of `docs/CONFIGURE.md`.
+  It approximates that surface without replicating it, and the differences are documented in `docs/DEMO.md`.
   The one most likely to mislead: demo always serves the PCIe throughput family on every GPU, while the real nvml backend serves it by default only on non-MIG GPUs with GPM and requires an opt-in flag elsewhere.
 
 Flag combinations that a chosen backend cannot honor are startup errors rather than silent ignores.
@@ -178,7 +178,8 @@ Some specifics that regularly surprise people:
 - Every field list, whether the user wrote it or auto-detection discovered it, is deduplicated before it is queried, and an explicit list also has the identity fields appended while a discovered list queries only what `--help-query-gpu` advertised so an older driver is never asked for a newer identity field it does not know.
   Cells are assigned to fields positionally, so a duplicate would be queried twice and emit two samples for one series, failing the whole scrape.
 
-`docs/METRICS.md` carries the reference and the per-family semantics; keep it in sync when the surface changes.
+`docs/METRICS.md` carries the core and NVML metric reference, while `docs/WORKLOAD_ATTRIBUTION.md` and `docs/SLURM.md` carry the per-process and Slurm metric references.
+Keep them in sync when the surface changes.
 
 ## Grafana dashboards
 
@@ -317,8 +318,8 @@ The simulated machine configurations are re-read on every collection cycle, so e
   Integrate by rebase or squash, never by merge commit, and rebase branches onto the default branch rather than merging it into them.
 - Commits carry a DCO sign-off.
 - Nothing carries AI attribution: no "generated with" lines, no AI co-author trailers, in commits, pull requests or anywhere else.
-- Documentation is split by audience: the README orients, `docs/` carries installation, configuration and metrics reference, and community files live under `.github/`.
-  Deep, area-specific documentation lives next to the thing it documents, not in `docs/`.
+- Documentation is split by audience: the README orients, `docs/` holds user-facing references and feature guides, and community files live under `.github/`.
+  Developer-facing READMEs that describe internal code or tooling live next to what they document, not in `docs/`.
 - `.bestpractices.json` at the repository root holds the answers to the OpenSSF Best Practices badge questionnaire.
   Their site reads it from the default branch and proposes the answers in the form, so a change to how the project works (tests, releases, reporting) is reflected there, not in the web form. The live entry on bestpractices.dev and this file must be updated together.
 - Every workflow declares `permissions:` at the top, and a job declares its own block when its needs differ, down to `{}` for a job that touches nothing on GitHub, and each permission beyond the plain checkout read carries a comment saying what uses it.
@@ -336,7 +337,7 @@ The simulated machine configurations are re-read on every collection cycle, so e
 ## Reference pointers
 
 - `README.md`: what the project is and who it is for.
-- `docs/INSTALL.md`, `docs/CONFIGURE.md`, `docs/METRICS.md`: the user-facing reference.
+- `docs/`: user-facing installation, configuration, metrics, and feature guides.
 - `docs/SECURITY_MODEL.md`: what the exporter promises security-wise, the trust boundaries and how they are checked. `docs/ROADMAP.md`: what is planned and what is deliberately not.
 - `docs/grafana/README.md`: dashboard query and panel conventions.
 - `internal/captures/README.md`: the capture format, contribution flow and how captures drive the tests.
