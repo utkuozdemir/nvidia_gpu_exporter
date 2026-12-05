@@ -839,10 +839,53 @@ nvidia_smi_utilization_memory_ratio{uuid="ef427e4f-1970-42f2-ab0c-ecf0e56a33b9"}
 # TYPE nvidia_smi_utilization_ofa_ratio gauge
 nvidia_smi_utilization_ofa_ratio{uuid="1c67088e-9ecb-4564-bb97-6151ecc2ef64"} 0
 nvidia_smi_utilization_ofa_ratio{uuid="ef427e4f-1970-42f2-ab0c-ecf0e56a33b9"} 0
+# HELP nvidia_smi_vgpu_info Constant '1' gauge with the physical GPU UUID, vGPU UUID, VM ID, and vGPU profile name.
+# TYPE nvidia_smi_vgpu_info gauge
+nvidia_smi_vgpu_info{type="NVIDIA H200-70C",uuid="ef427e4f-1970-42f2-ab0c-ecf0e56a33b9",vgpu_uuid="2390fa16-7956-9166-91ef-754be795b50a",vm_id="b7ed4954-5835-aa6f-e375-7bee568033da"} 1
+nvidia_smi_vgpu_info{type="NVIDIA H200-70C",uuid="ef427e4f-1970-42f2-ab0c-ecf0e56a33b9",vgpu_uuid="4ed8d7f3-fab3-17cc-d922-cb3e64ffc73a",vm_id="99f9860b-9391-62ef-f1e6-dee836ffd26c"} 1
+# HELP nvidia_smi_vgpu_instances Number of active vGPUs on the hypervisor host GPU.
+# TYPE nvidia_smi_vgpu_instances gauge
+nvidia_smi_vgpu_instances{uuid="ef427e4f-1970-42f2-ab0c-ecf0e56a33b9"} 2
+# HELP nvidia_smi_vgpu_licensed Whether the vGPU guest holds a vGPU license (1 = licensed, 0 = unlicensed). Absent when the driver reports no license state.
+# TYPE nvidia_smi_vgpu_licensed gauge
+nvidia_smi_vgpu_licensed{uuid="ef427e4f-1970-42f2-ab0c-ecf0e56a33b9",vgpu_uuid="2390fa16-7956-9166-91ef-754be795b50a"} 1
+nvidia_smi_vgpu_licensed{uuid="ef427e4f-1970-42f2-ab0c-ecf0e56a33b9",vgpu_uuid="4ed8d7f3-fab3-17cc-d922-cb3e64ffc73a"} 1
+# HELP nvidia_smi_vgpu_memory_total_bytes Total framebuffer size of the vGPU profile in bytes.
+# TYPE nvidia_smi_vgpu_memory_total_bytes gauge
+nvidia_smi_vgpu_memory_total_bytes{uuid="ef427e4f-1970-42f2-ab0c-ecf0e56a33b9",vgpu_uuid="2390fa16-7956-9166-91ef-754be795b50a"} 7.516192768e+10
+nvidia_smi_vgpu_memory_total_bytes{uuid="ef427e4f-1970-42f2-ab0c-ecf0e56a33b9",vgpu_uuid="4ed8d7f3-fab3-17cc-d922-cb3e64ffc73a"} 7.516192768e+10
+# HELP nvidia_smi_vgpu_memory_used_bytes Framebuffer memory currently used by the guest on the vGPU in bytes.
+# TYPE nvidia_smi_vgpu_memory_used_bytes gauge
+nvidia_smi_vgpu_memory_used_bytes{uuid="ef427e4f-1970-42f2-ab0c-ecf0e56a33b9",vgpu_uuid="2390fa16-7956-9166-91ef-754be795b50a"} 4.771778045e+09
+nvidia_smi_vgpu_memory_used_bytes{uuid="ef427e4f-1970-42f2-ab0c-ecf0e56a33b9",vgpu_uuid="4ed8d7f3-fab3-17cc-d922-cb3e64ffc73a"} 5.9871467043e+10
+# HELP nvidia_smi_vgpu_utilization_decoder_ratio Fraction of time the vGPU video decoder was busy. Reported over the last few seconds, absent when the driver returns no reading.
+# TYPE nvidia_smi_vgpu_utilization_decoder_ratio gauge
+nvidia_smi_vgpu_utilization_decoder_ratio{uuid="ef427e4f-1970-42f2-ab0c-ecf0e56a33b9",vgpu_uuid="2390fa16-7956-9166-91ef-754be795b50a"} 0
+nvidia_smi_vgpu_utilization_decoder_ratio{uuid="ef427e4f-1970-42f2-ab0c-ecf0e56a33b9",vgpu_uuid="4ed8d7f3-fab3-17cc-d922-cb3e64ffc73a"} 0
+# HELP nvidia_smi_vgpu_utilization_encoder_ratio Fraction of time the vGPU video encoder was busy. Reported over the last few seconds, absent when the driver returns no reading.
+# TYPE nvidia_smi_vgpu_utilization_encoder_ratio gauge
+nvidia_smi_vgpu_utilization_encoder_ratio{uuid="ef427e4f-1970-42f2-ab0c-ecf0e56a33b9",vgpu_uuid="2390fa16-7956-9166-91ef-754be795b50a"} 0
+nvidia_smi_vgpu_utilization_encoder_ratio{uuid="ef427e4f-1970-42f2-ab0c-ecf0e56a33b9",vgpu_uuid="4ed8d7f3-fab3-17cc-d922-cb3e64ffc73a"} 0
+# HELP nvidia_smi_vgpu_utilization_gpu_ratio Fraction of time the vGPU graphics/compute engines were busy. Reported over the last few seconds, absent when the driver returns no reading.
+# TYPE nvidia_smi_vgpu_utilization_gpu_ratio gauge
+nvidia_smi_vgpu_utilization_gpu_ratio{uuid="ef427e4f-1970-42f2-ab0c-ecf0e56a33b9",vgpu_uuid="2390fa16-7956-9166-91ef-754be795b50a"} 0.0278421777749725
+nvidia_smi_vgpu_utilization_gpu_ratio{uuid="ef427e4f-1970-42f2-ab0c-ecf0e56a33b9",vgpu_uuid="4ed8d7f3-fab3-17cc-d922-cb3e64ffc73a"} 0.8715548586179523
+# HELP nvidia_smi_vgpu_utilization_jpeg_ratio Fraction of time the vGPU JPEG engine was busy. Reported over the last few seconds, absent when the driver returns no reading.
+# TYPE nvidia_smi_vgpu_utilization_jpeg_ratio gauge
+nvidia_smi_vgpu_utilization_jpeg_ratio{uuid="ef427e4f-1970-42f2-ab0c-ecf0e56a33b9",vgpu_uuid="2390fa16-7956-9166-91ef-754be795b50a"} 0
+nvidia_smi_vgpu_utilization_jpeg_ratio{uuid="ef427e4f-1970-42f2-ab0c-ecf0e56a33b9",vgpu_uuid="4ed8d7f3-fab3-17cc-d922-cb3e64ffc73a"} 0
+# HELP nvidia_smi_vgpu_utilization_memory_ratio Fraction of time the vGPU framebuffer was read or written. Reported over the last few seconds, absent when the driver returns no reading.
+# TYPE nvidia_smi_vgpu_utilization_memory_ratio gauge
+nvidia_smi_vgpu_utilization_memory_ratio{uuid="ef427e4f-1970-42f2-ab0c-ecf0e56a33b9",vgpu_uuid="2390fa16-7956-9166-91ef-754be795b50a"} 0.03550328843713861
+nvidia_smi_vgpu_utilization_memory_ratio{uuid="ef427e4f-1970-42f2-ab0c-ecf0e56a33b9",vgpu_uuid="4ed8d7f3-fab3-17cc-d922-cb3e64ffc73a"} 0.820612993819992
+# HELP nvidia_smi_vgpu_utilization_ofa_ratio Fraction of time the vGPU optical flow accelerator was busy. Reported over the last few seconds, absent when the driver returns no reading.
+# TYPE nvidia_smi_vgpu_utilization_ofa_ratio gauge
+nvidia_smi_vgpu_utilization_ofa_ratio{uuid="ef427e4f-1970-42f2-ab0c-ecf0e56a33b9",vgpu_uuid="2390fa16-7956-9166-91ef-754be795b50a"} 0
+nvidia_smi_vgpu_utilization_ofa_ratio{uuid="ef427e4f-1970-42f2-ab0c-ecf0e56a33b9",vgpu_uuid="4ed8d7f3-fab3-17cc-d922-cb3e64ffc73a"} 0
 # HELP nvidia_smi_virtualization_mode Virtualization mode of the GPU (0 = none, 1 = passthrough, 2 = vGPU, 3 = host vGPU, 4 = host vSGA).
 # TYPE nvidia_smi_virtualization_mode gauge
 nvidia_smi_virtualization_mode{uuid="1c67088e-9ecb-4564-bb97-6151ecc2ef64"} 0
-nvidia_smi_virtualization_mode{uuid="ef427e4f-1970-42f2-ab0c-ecf0e56a33b9"} 0
+nvidia_smi_virtualization_mode{uuid="ef427e4f-1970-42f2-ab0c-ecf0e56a33b9"} 3
 # HELP nvidia_smi_xid_errors_total Number of XID errors observed on the GPU since the exporter started. A series appears when its first event arrives; earlier history cannot be replayed.
 # TYPE nvidia_smi_xid_errors_total counter
 nvidia_smi_xid_errors_total{uuid="1c67088e-9ecb-4564-bb97-6151ecc2ef64",xid="31"} 1

@@ -82,6 +82,10 @@ These driver quirks are easy to reintroduce without real datacenter and SoC hard
 - On Blackwell `nvmlDeviceGetPlatformInfo` (observed on B200), `IbGuid[:8]` is decoded as a little-endian `uint64` formatted lowercase `0x%016x` to match `nvidia-smi`, and `SlotNumber` / `TrayIndex` use `0xFF` (`255`) as the `[N/A]` sentinel.
 - Free any fresh local GPM sample before calling `markLost()` / `nvmlShutdown()` on a lifecycle error so samples are never freed after NVML teardown.
 - Unified-memory SoCs like GB10 return `NOT_SUPPORTED` for framebuffer memory, BAR1, PCIe throughput, module power, and GPM, and can sit on non-zero PCI domains (for example `000f:01:00.0`).
+- On an L4 SR-IOV host, `nvmlDeviceGetVgpuInstancesUtilizationInfo` and `nvmlDeviceGetVgpuUtilization` return one entry per vGPU, report `0` for an idle vGPU instead of `NOT_FOUND`, and return identical values for the same `lastSeenTimeStamp`.
+- Do not filter vGPU utilization entries by `timeStamp`: only the R550+ call stamps active entries, idle entries echo `lastSeenTimeStamp` back, and `nvmlDeviceGetVgpuUtilization` leaves `timeStamp` at `0`.
+- `nvmlVgpuInstanceGetFbUsage` and `nvmlVgpuTypeGetFramebufferSize` both return bytes.
+- `nvml.h` documents `ERROR_DRIVER_NOT_LOADED` from `nvmlVgpuInstanceGetLicenseInfo_v2` for a guest without an NVIDIA driver, so that return means "no license state" for that vGPU and must not trigger NVML re-initialization.
 
 ## Code map
 

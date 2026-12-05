@@ -62,6 +62,38 @@ type Extras struct {
 	// PCIeRuntimePM holds per-GPU Linux sysfs PCIe runtime PM residency
 	// counters in seconds.
 	PCIeRuntimePM []PCIeRuntimePM
+	// VGPUInstances holds active vGPUs on hypervisor host GPUs.
+	VGPUInstances []VGPUInstance
+	// VGPUCapacity holds active vGPU counts per hypervisor host GPU.
+	VGPUCapacity []VGPUCapacity
+}
+
+// VGPUInstance represents one active vGPU on a hypervisor host GPU.
+type VGPUInstance struct {
+	ParentUUID  string
+	UUID        string
+	VMID        string
+	Type        string
+	MemoryTotal *uint64
+	MemoryUsed  *uint64
+	Licensed    *bool
+	Utilization *VGPUUtilization
+}
+
+// VGPUUtilization represents recent per-engine vGPU utilization ratios (0 to 1).
+type VGPUUtilization struct {
+	GPURatio     *float64
+	MemoryRatio  *float64
+	EncoderRatio *float64
+	DecoderRatio *float64
+	JPEGRatio    *float64
+	OFARatio     *float64
+}
+
+// VGPUCapacity represents the active vGPU count on one hypervisor host GPU.
+type VGPUCapacity struct {
+	UUID      string
+	Instances uint64
 }
 
 // FanReading is one fan's speed and control policy readings on a GPU. Each

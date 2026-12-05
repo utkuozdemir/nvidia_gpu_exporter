@@ -59,19 +59,24 @@ and failed-collection cases, before committing.
   `(expr) * on(uuid) group_left(index, name) nvidia_smi_gpu_info{...}`.
   The parentheses are load-bearing, because `*` binds tighter than `+` and `or`.
 - **Table targets need an absence sentinel.** Every table target ORs an arm of
-  the form `... nvidia_smi_gpu_info * 0 - 1`, and `-1` maps to an n/a-style cell.
-  Without it, a totally absent series makes the join drop whole columns. The
-  sentinel arm must be aggregated down to the same labels as the joined left
-  side, otherwise it doubles the series. When a merged table target does not
-  already strip `__name__` via an arithmetic join, add `+ 0` to bare metric
-  selectors so differing `__name__` values do not prevent Grafana's `merge`
-  transformation from joining rows across targets.
+  the form `... <row_info> * 0 - 1`, and `-1` maps to an n/a-style cell. Anchor
+  the sentinel on the info metric that identifies one row (`nvidia_smi_gpu_info`
+  for per-GPU tables, `nvidia_smi_vgpu_info` or `nvidia_smi_compute_app_info`
+  for per-instance tables). Without it, a totally absent series makes the join
+  drop whole columns. The sentinel arm must be aggregated down to the same
+  labels as the joined left side, otherwise it doubles the series. When a merged
+  table target does not already strip `__name__` via an arithmetic join, add
+  `+ 0` to bare metric selectors so differing `__name__` values do not prevent
+  Grafana's `merge` transformation from joining rows across targets.
 - **MIG joins must tolerate heterogeneous compute instances.** A GPU instance
   hosting several compute instances hard-errors any join carrying the profile
   label. Strip the compute-instance prefix with `label_replace` before
   aggregating.
-- **Panels reading NVML-only families need an `unless`-guarded uuid-only arm**,
-  or they go blank instead of degrading when a collection fails.
+- **Panels reading NVML-only families that survive a failed collection need an
+  `unless`-guarded uuid-only arm** (for example XID counters), or they go blank
+  instead of degrading when a collection fails. Families in `Extras` that vanish
+  together with `nvidia_smi_gpu_info` on failure (such as MIG and vGPU) do not
+  need one.
 - **Fields some hardware honestly lacks get one of two absence idioms.** A
   single-value panel ORs a `sum(nvidia_smi_gpu_info{...}) * 0 - 1` arm and maps
   `-1` to "N/A", which keeps three states apart: a reading, N/A on a card that

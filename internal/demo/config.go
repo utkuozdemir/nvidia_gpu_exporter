@@ -30,6 +30,9 @@ type extrasConfig struct {
 	// MIG lists per-GPU MIG topologies, keyed by the simulated GPU's list
 	// index (the same keying as the fake's per-GPU overrides).
 	MIG []migGPUConfig `yaml:"mig"`
+	// VGPU lists GPUs simulated as hypervisor hosts in vGPU mode, indexed by
+	// GPU list index like MIG.
+	VGPU []vgpuGPUConfig `yaml:"vgpu"`
 	// EnergyFallbackPowerWatts integrates the energy counter when the GPU
 	// query does not include the power field (an explicit field selection
 	// may exclude it; the counter must not depend on the public schema).
@@ -168,7 +171,7 @@ func (c *extrasConfig) validate() error {
 		}
 	}
 
-	return nil
+	return c.validateVGPU(seenGPU)
 }
 
 // validateXIDs checks the XID emitter settings.
@@ -295,6 +298,8 @@ func (c *extrasConfig) applyDefaults() {
 			}
 		}
 	}
+
+	c.applyVGPUDefaults()
 }
 
 // xidInterval reports the parsed cadence, zero when disabled.

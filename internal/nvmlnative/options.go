@@ -54,6 +54,10 @@ type CollectOptions struct {
 	// PCIeRuntimePM enables per-GPU Linux sysfs PCIe runtime PM residency
 	// counters.
 	PCIeRuntimePM bool
+	// VGPU enables the hypervisor-host vGPU instance and capacity readings.
+	// GPUs that are not in host vGPU mode contribute nothing beyond the mode
+	// probe the virtualization mode gauge already makes.
+	VGPU bool
 }
 
 //nolint:cyclop // flat disjunction over optional device extras
@@ -63,5 +67,5 @@ func (o CollectOptions) hasDeviceExtras() bool {
 		o.GPM || o.MIG || o.Fans || o.BAR1 ||
 		o.TemperatureThresholds || o.TemperatureTLimitThresholds ||
 		o.PowerSource || o.RepairStatus || o.VirtualizationMode ||
-		o.PowerMizerMode || o.PCIeRuntimePM
+		o.PowerMizerMode || o.PCIeRuntimePM || o.VGPU
 }

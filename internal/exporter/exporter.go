@@ -151,6 +151,9 @@ type Features struct {
 	// PCIeRuntimePM enables the per-GPU Linux sysfs PCIe runtime PM residency
 	// counters.
 	PCIeRuntimePM bool
+	// VGPU enables the hypervisor-host vGPU instance and capacity families
+	// (nvml backend).
+	VGPU bool
 }
 
 // XIDSource serves the cumulative XID error counts and watcher status. It is
@@ -201,6 +204,7 @@ type GPUExporter struct {
 	virtModeDesc          *prometheus.Desc
 	powerMizerDesc        *prometheus.Desc
 	pcieRuntimePMDescs    *pcieRuntimePMDescs
+	vgpuDescs             *vgpuDescs
 	appMIGLabels          bool
 	appIdentityLabels     bool
 	xids                  XIDSource
@@ -437,6 +441,7 @@ func addHardwareExtrasDescs(exp *GPUExporter, prefix string, features Features) 
 	exp.virtModeDesc = newVirtualizationModeDesc(prefix, features.VirtualizationMode)
 	exp.powerMizerDesc = newPowerMizerModeDesc(prefix, features.PowerMizerMode)
 	exp.pcieRuntimePMDescs = newPCIeRuntimePMDescs(prefix, features.PCIeRuntimePM)
+	exp.vgpuDescs = newVGPUDescs(prefix, features.VGPU)
 }
 
 // addXIDDescs builds the XID error counter descriptors, left nil when the
@@ -930,6 +935,7 @@ func (e *GPUExporter) describeExtras(descCh chan<- *prometheus.Desc) {
 		e.perfPolicyDescs.all(),
 		e.repairDescs.all(),
 		e.pcieRuntimePMDescs.all(),
+		e.vgpuDescs.all(),
 	} {
 		for _, desc := range group {
 			e.sendDesc(descCh, desc)
@@ -1045,6 +1051,7 @@ func (e *GPUExporter) renderExtras(metricCh chan<- prometheus.Metric, snapshot c
 
 	e.renderHardwareExtras(metricCh, snapshot.Extras)
 	e.renderExtendedExtras(metricCh, snapshot.Extras)
+	e.renderVGPUExtras(metricCh, snapshot.Extras)
 }
 
 func (e *GPUExporter) renderHardwareExtras(metricCh chan<- prometheus.Metric, extras collect.Extras) {
@@ -1524,6 +1531,13 @@ var fixedMetricNames = []string{
 	"repair_pending", "unrepairable_memory",
 	"virtualization_mode", "power_mizer_mode",
 	"pcie_runtime_suspended_seconds_total", "pcie_runtime_active_seconds_total",
+	"vgpu_info",
+	"vgpu_memory_total_bytes", "vgpu_memory_used_bytes",
+	"vgpu_licensed",
+	"vgpu_utilization_gpu_ratio", "vgpu_utilization_memory_ratio",
+	"vgpu_utilization_encoder_ratio", "vgpu_utilization_decoder_ratio",
+	"vgpu_utilization_jpeg_ratio", "vgpu_utilization_ofa_ratio",
+	"vgpu_instances",
 	// XID
 	"xid_errors_total", "xid_last_timestamp_seconds",
 	"mig_xid_errors_total", "mig_xid_last_timestamp_seconds",

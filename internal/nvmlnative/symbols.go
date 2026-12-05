@@ -711,4 +711,65 @@ var nvmlSymbolRequirements = []symbolRequirement{
 		anyOf:  []string{"nvmlDeviceGetNvLinkState"},
 		serves: "nvlink_active_links",
 	},
+	{
+		goCall: "GetActiveVgpus",
+		anyOf:  []string{"nvmlDeviceGetActiveVgpus"},
+		serves: "vgpu_info, vgpu_memory_*, vgpu_licensed, vgpu_utilization_*_ratio, vgpu_instances",
+	},
+	{
+		goCall: "GetVgpuUtilization",
+		anyOf:  []string{"nvmlDeviceGetVgpuUtilization"},
+		serves: "vgpu_utilization_*_ratio on drivers older than R550",
+	},
+	{
+		// absent before R550: the call site probes the export and falls
+		// back to GetVgpuUtilization.
+		goCall: "DeviceGetVgpuInstancesUtilizationInfo",
+		anyOf:  []string{"nvmlDeviceGetVgpuInstancesUtilizationInfo"},
+		serves: "vgpu_utilization_*_ratio (including jpeg and ofa)",
+	},
+	{
+		goCall: "GetVmID",
+		anyOf:  []string{"nvmlVgpuInstanceGetVmID"},
+		serves: "vgpu_info vm_id label",
+	},
+	{
+		goCall: "GetUUID",
+		anyOf:  []string{"nvmlVgpuInstanceGetUUID"},
+		serves: "vgpu_* vgpu_uuid label",
+	},
+	{
+		goCall: "GetType",
+		anyOf:  []string{"nvmlVgpuInstanceGetType"},
+		serves: "vgpu_info type label and vgpu_memory_total_bytes",
+	},
+	{
+		goCall: "GetFbUsage",
+		anyOf:  []string{"nvmlVgpuInstanceGetFbUsage"},
+		serves: "vgpu_memory_used_bytes",
+	},
+	{
+		goCall: "GetLicenseInfo",
+		anyOf:  []string{"nvmlVgpuInstanceGetLicenseInfo_v2", "nvmlVgpuInstanceGetLicenseInfo"},
+		serves: "vgpu_licensed",
+	},
+	{
+		goCall: "GetLicenseStatus",
+		anyOf: []string{
+			"nvmlVgpuInstanceGetLicenseInfo_v2",
+			"nvmlVgpuInstanceGetLicenseInfo",
+			"nvmlVgpuInstanceGetLicenseStatus",
+		},
+		serves: "vgpu_licensed on older drivers",
+	},
+	{
+		goCall: "GetName",
+		anyOf:  []string{"nvmlVgpuTypeGetName"},
+		serves: "vgpu_info type label",
+	},
+	{
+		goCall: "GetFramebufferSize",
+		anyOf:  []string{"nvmlVgpuTypeGetFramebufferSize"},
+		serves: "vgpu_memory_total_bytes",
+	},
 }

@@ -107,6 +107,8 @@ type Backend struct {
 	// pciBusIDCache holds static per-UUID PCI bus IDs for Linux sysfs runtime
 	// PM reads during the current NVML generation, cleared in markLost().
 	pciBusIDCache map[string]string
+	// vgpu holds optional test overrides for Linux host vGPU collection.
+	vgpu vgpuOps
 	// avail is the guarded-export snapshot for the current NVML generation.
 	// It is replaced wholesale on re-initialization rather than mutated, and
 	// read atomically because the XID watcher reads it without holding mu.
@@ -1464,11 +1466,16 @@ func (b *Backend) collectFieldValues(dev device, coll *devCollector, reqs plan) 
 	}
 }
 
-//nolint:gosec // G115: reinterpreting the C value union's bytes is the point
 func decodeFieldValue(fv nvml.FieldValue) (float64, bool) {
-	raw := fv.Value[:]
+	return decodeValue(fv.ValueType, fv.Value[:])
+}
 
-	switch fv.ValueType {
+// decodeValue reads one driver value union by its value type. raw must hold
+// the union's 8 bytes.
+//
+//nolint:gosec // G115: reinterpreting the C value union's bytes is the point
+func decodeValue(valueType uint32, raw []byte) (float64, bool) {
+	switch valueType {
 	case uint32(nvml.VALUE_TYPE_DOUBLE):
 		return math.Float64frombits(binary.LittleEndian.Uint64(raw)), true
 	case uint32(nvml.VALUE_TYPE_UNSIGNED_INT):
@@ -2193,6 +2200,11 @@ func (b *Backend) collectExtendedDeviceExtras(
 	}
 
 	if opts.MIG && !b.collectMIG(dev, uuid, extras, seenGIs) {
+		return false
+	}
+
+	// after the virtualization mode gauge, whose reading it reuses
+	if opts.VGPU && !b.collectVGPU(dev, uuid, extras) {
 		return false
 	}
 
