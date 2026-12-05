@@ -4,6 +4,7 @@
 package app
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -28,6 +29,7 @@ import (
 	"github.com/prometheus/client_golang/prometheus/collectors"
 	clientversion "github.com/prometheus/client_golang/prometheus/collectors/version"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
+	"github.com/prometheus/common/expfmt"
 	"github.com/prometheus/common/promslog"
 	"github.com/prometheus/common/promslog/flag"
 	"github.com/prometheus/common/version"
@@ -81,12 +83,19 @@ type Options struct {
 	// UsageWriter, when set, receives the output of --help and --version
 	// instead of os.Stderr.
 	UsageWriter io.Writer
+	// Stdout, when set, receives the metrics written by --scrape.stdout
+	// instead of os.Stdout.
+	Stdout io.Writer
+	// WindowsService reports whether the process was started by the Windows
+	// service control manager.
+	WindowsService bool
 }
 
 // Run wires up the exporter from the given command-line arguments and serves
-// metrics until ctx is cancelled.
+// metrics until ctx is cancelled, or writes one scrape to stdout and returns
+// when --scrape.stdout is set.
 //
-//nolint:funlen,cyclop
+//nolint:funlen,cyclop,maintidx
 func Run(ctx context.Context, args []string, opts Options) error {
 	app := kingpin.New(appName, "")
 
@@ -208,6 +217,13 @@ func Run(ctx context.Context, args []string, opts Options) error {
 			"Enable pprof endpoints for profiling under /debug/pprof/. "+
 				"Only enable this on a trusted network, as it exposes runtime internals.").
 			Default("false").Bool()
+		scrapeStdout = app.Flag("scrape.stdout",
+			"Collect metrics once, write them to stdout in Prometheus text format, "+
+				"and exit without starting an HTTP server. Logs go to stderr. "+
+				"Web flags and --shutdown-on-error are ignored, and --collect.interval "+
+				"must be 0. On the nvml backend, XID events are not collected. On the "+
+				"nvml and demo backends, GPM metrics (which need two samples) are absent.").
+			Default("false").Bool()
 	)
 
 	promSlogConfig := &promslog.Config{}
@@ -231,7 +247,7 @@ func Run(ctx context.Context, args []string, opts Options) error {
 		return err
 	}
 
-	if err := validateWebFlags(*metricsPath, *maxRequests, *timeoutOffset); err != nil {
+	if err := validateScrapeStdoutFlags(*scrapeStdout, *collectInterval, opts.WindowsService); err != nil {
 		return err
 	}
 
@@ -252,16 +268,6 @@ func Run(ctx context.Context, args []string, opts Options) error {
 		return err
 	}
 
-	ctx, serverCancel := context.WithCancelCause(ctx)
-	defer serverCancel(nil)
-
-	var onFatal func(error)
-	if *shutdownOnErr {
-		onFatal = serverCancel
-	}
-
-	eg, ctx := errgroup.WithContext(ctx)
-
 	collectCfg := collectConfig{
 		backend:             *collectBackend,
 		nvidiaSmiCommand:    *nvidiaSmiCommand,
@@ -276,8 +282,25 @@ func Run(ctx context.Context, args []string, opts Options) error {
 		slurmJobsDir:        *collectSlurmJobsDir,
 		pcieThroughput:      *collectPcieThroughput,
 		demoConfig:          *demoConfig,
-		onFatal:             onFatal,
+		oneShot:             *scrapeStdout,
 	}
+
+	if *scrapeStdout {
+		return runScrapeStdout(ctx, collectCfg, opts.Stdout, logger)
+	}
+
+	if err := validateWebFlags(*metricsPath, *maxRequests, *timeoutOffset); err != nil {
+		return err
+	}
+
+	ctx, serverCancel := context.WithCancelCause(ctx)
+	defer serverCancel(nil)
+
+	if *shutdownOnErr {
+		collectCfg.onFatal = serverCancel
+	}
+
+	eg, ctx := errgroup.WithContext(ctx)
 
 	registry := prometheus.NewRegistry()
 
@@ -316,6 +339,99 @@ func Run(ctx context.Context, args []string, opts Options) error {
 	}
 
 	return nil
+}
+
+// runScrapeStdout sets up the exporter for a single collection, writes the
+// Prometheus text output to out (or os.Stdout when nil), and cancels and joins
+// any backend cleanup goroutines before returning.
+func runScrapeStdout(
+	ctx context.Context,
+	cfg collectConfig,
+	out io.Writer,
+	logger *slog.Logger,
+) error {
+	if out == nil {
+		out = os.Stdout
+	}
+
+	runCtx, cancel := context.WithCancel(ctx)
+	eg, runCtx := errgroup.WithContext(runCtx)
+
+	// Cancel before waiting so background cleanup goroutines (such as NVML
+	// shutdown) run and finish before returning on any path.
+	defer func() {
+		cancel()
+
+		_ = eg.Wait()
+	}()
+
+	registry := prometheus.NewRegistry()
+
+	exp, peeker, _, err := setupExporter(runCtx, eg, cfg, registry, logger)
+	if err != nil {
+		return err
+	}
+
+	return writeScrapeStdout(runCtx, out, registry, exp, peeker)
+}
+
+// writeScrapeStdout runs one collection through the exporter, writes the
+// resulting Prometheus text families to out, and returns an error when the
+// collection did not succeed. When a collection was attempted and failed, its
+// health metrics are still written before returning the error so callers see
+// the same payload Prometheus would scrape.
+func writeScrapeStdout(
+	ctx context.Context,
+	out io.Writer,
+	registry *prometheus.Registry,
+	exp *exporter.GPUExporter,
+	peeker collect.Peeker,
+) error {
+	if err := registry.Register(exp); err != nil {
+		return fmt.Errorf("failed to register the exporter: %w", err)
+	}
+
+	families, err := registry.Gather()
+	if err != nil {
+		return fmt.Errorf("failed to gather metrics: %w", err)
+	}
+
+	snap := peeker.Peek()
+	if !snap.Attempted {
+		// If the context is cancelled before collection finishes, the snapshot
+		// is empty, so do not write anything.
+		return scrapeFailureErr(ctx, snap)
+	}
+
+	var buf bytes.Buffer
+
+	for _, mf := range families {
+		if _, encodeErr := expfmt.MetricFamilyToText(&buf, mf); encodeErr != nil {
+			return fmt.Errorf("failed to encode metrics: %w", encodeErr)
+		}
+	}
+
+	if _, err := out.Write(buf.Bytes()); err != nil {
+		return fmt.Errorf("failed to write metrics to stdout: %w", err)
+	}
+
+	if !snap.Success {
+		return scrapeFailureErr(ctx, snap)
+	}
+
+	return nil
+}
+
+func scrapeFailureErr(ctx context.Context, snap collect.Snapshot) error {
+	if snap.Err != nil {
+		return fmt.Errorf("collection failed: %w", snap.Err)
+	}
+
+	if ctx.Err() != nil {
+		return fmt.Errorf("collection failed: %w", ctx.Err())
+	}
+
+	return errors.New("collection failed")
 }
 
 // serveHTTP adds the serving goroutine and its shutdown companion to the
@@ -477,6 +593,24 @@ func validateCollectFlags(interval, timeout time.Duration) error {
 	return nil
 }
 
+// validateScrapeStdoutFlags rejects combinations that --scrape.stdout cannot
+// honor.
+func validateScrapeStdoutFlags(scrapeStdout bool, interval time.Duration, windowsService bool) error {
+	if !scrapeStdout {
+		return nil
+	}
+
+	if windowsService {
+		return errors.New("--scrape.stdout cannot be used when running as a Windows service")
+	}
+
+	if interval > 0 {
+		return errors.New("--scrape.stdout cannot be combined with --collect.interval")
+	}
+
+	return nil
+}
+
 // validateWebFlags rejects the web flag values kingpin's types cannot.
 func validateWebFlags(metricsPath string, maxRequests int, timeoutOffset time.Duration) error {
 	if err := validateMetricsPath(metricsPath); err != nil {
@@ -582,6 +716,7 @@ type collectConfig struct {
 	slurmJobsDir        string
 	pcieThroughput      bool
 	demoConfig          string
+	oneShot             bool
 	onFatal             func(error)
 }
 
@@ -614,15 +749,26 @@ func setupExporter(
 	}
 
 	src, peeker := newCollectionSource(ctx, eg, cfg, query, logger)
-	exp := exporter.New(ctx, exporter.DefaultPrefix, resolved, src, buildFeatures(cfg), xids, exitCodeMetric, logger)
+	exp := exporter.New(
+		ctx, exporter.DefaultPrefix, resolved, src, buildFeatures(cfg, xids != nil), xids, exitCodeMetric, logger,
+	)
 
-	// the go and process collectors keep the exposed families identical to
-	// what the default registry used to serve
-	for _, collector := range []prometheus.Collector{
+	// In one-shot stdout mode, omit go_* and process_* so output can be fed
+	// straight into node_exporter's textfile collector without colliding with
+	// node_exporter's own Go and process collectors.
+	sharedCollectors := []prometheus.Collector{
 		clientversion.NewCollector(appName),
-		collectors.NewGoCollector(),
-		collectors.NewProcessCollector(collectors.ProcessCollectorOpts{}),
-	} {
+	}
+	if !cfg.oneShot {
+		// the go and process collectors keep the exposed families identical to
+		// what the default registry used to serve
+		sharedCollectors = append(sharedCollectors,
+			collectors.NewGoCollector(),
+			collectors.NewProcessCollector(collectors.ProcessCollectorOpts{}),
+		)
+	}
+
+	for _, collector := range sharedCollectors {
 		if err = registry.Register(collector); err != nil {
 			return nil, nil, nil, fmt.Errorf("failed to register collector: %w", err)
 		}
@@ -652,7 +798,7 @@ func newCollectionSource(
 	return live, live
 }
 
-func buildFeatures(cfg collectConfig) exporter.Features {
+func buildFeatures(cfg collectConfig, hasXIDs bool) exporter.Features {
 	extrasCapable := cfg.backend == backendNVML || cfg.backend == backendDemo
 	// families whose source exists on Linux only: the demo backend serves
 	// them everywhere, the nvml backend describes them only where it can
@@ -676,7 +822,7 @@ func buildFeatures(cfg collectConfig) exporter.Features {
 		GPM:                         extrasCapable,
 		Energy:                      extrasCapable,
 		MIG:                         extrasCapable,
-		XIDEvents:                   extrasCapable,
+		XIDEvents:                   hasXIDs,
 		Fans:                        extrasCapable,
 		BAR1:                        extrasCapable,
 		TemperatureThresholds:       extrasCapable,
@@ -774,11 +920,22 @@ func setupNVMLBackend(
 		return nil
 	})
 
-	superviseXIDWatcher(ctx, eg, backend, logger)
+	var xids exporter.XIDSource
 
+	if !cfg.oneShot {
+		superviseXIDWatcher(ctx, eg, backend, logger)
+		xids = backend
+	}
+
+	opts := nvmlCollectOptions(cfg)
+
+	return resolved, backend.QueryFunc(resolved, opts), xids, exporter.NVMLReturnCodeMetric, nil
+}
+
+func nvmlCollectOptions(cfg collectConfig) nvmlnative.CollectOptions {
 	onLinux := runtime.GOOS == "linux"
 
-	opts := nvmlnative.CollectOptions{
+	return nvmlnative.CollectOptions{
 		ComputeApps:                 cfg.computeApps,
 		GraphicsApps:                cfg.graphicsApps,
 		PCIeThroughput:              cfg.pcieThroughput,
@@ -801,8 +958,6 @@ func setupNVMLBackend(
 		PCIeRuntimePM:               onLinux,
 		VGPU:                        onLinux,
 	}
-
-	return resolved, backend.QueryFunc(resolved, opts), backend, exporter.NVMLReturnCodeMetric, nil
 }
 
 // setupDemoBackend wires the demo flavor: the exec pipeline running against

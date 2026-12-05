@@ -17,7 +17,7 @@ func main() {
 	if err := dispatch(); err != nil {
 		slog.Default().Error("failed to run", "err", err)
 
-		if exitErr, ok := errors.AsType[*exec.ExitError](err); ok {
+		if exitErr, ok := errors.AsType[*exec.ExitError](err); ok && exitErr.ExitCode() > 0 {
 			os.Exit(exitErr.ExitCode())
 		}
 
@@ -32,16 +32,17 @@ func runInteractive() error {
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
 
-	return run(ctx, nil)
+	return run(ctx, nil, false)
 }
 
 // run starts the exporter through the shared entry, with the process
 // arguments and the process-wide default logger the binary is expected to
 // install.
-func run(ctx context.Context, extraLogHandler slog.Handler) error {
+func run(ctx context.Context, extraLogHandler slog.Handler, windowsService bool) error {
 	//nolint:wrapcheck // the shared entry wraps its own errors.
 	return app.Run(ctx, os.Args[1:], app.Options{
 		ExtraLogHandler:  extraLogHandler,
 		SetDefaultLogger: true,
+		WindowsService:   windowsService,
 	})
 }

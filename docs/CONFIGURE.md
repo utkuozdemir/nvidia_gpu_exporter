@@ -8,6 +8,7 @@ The exporter is configured with command line flags only. This page lists them an
 - [Per-process GPU metrics](#per-process-gpu-metrics)
 - [Slurm job attribution](#slurm-job-attribution)
 - [Background collection](#background-collection)
+- [One-shot stdout mode](#one-shot-stdout-mode)
 - [Collection timeout](#collection-timeout)
 - [Scrape concurrency](#scrape-concurrency)
 - [Health endpoints](#health-endpoints)
@@ -164,6 +165,14 @@ Flags:
       --[no-]web.enable-pprof    Enable pprof endpoints for profiling under
                                  /debug/pprof/. Only enable this on a trusted
                                  network, as it exposes runtime internals.
+      --[no-]scrape.stdout       Collect metrics once, write them to stdout
+                                 in Prometheus text format, and exit without
+                                 starting an HTTP server. Logs go to stderr.
+                                 Web flags and --shutdown-on-error are ignored,
+                                 and --collect.interval must be 0. On the nvml
+                                 backend, XID events are not collected. On the
+                                 nvml and demo backends, GPM metrics (which need
+                                 two samples) are absent.
       --log.level=info           Only log messages with the given severity or
                                  above. One of: [debug, info, warn, error]
       --log.format=logfmt        Output format of log messages. One of: [logfmt,
@@ -283,6 +292,39 @@ Keep in mind:
 
 - A scrape arriving before the first background collection finishes is answered immediately with `nvidia_smi_last_collect_success 0` and no GPU series.
 - When a background run fails, GPU series are omitted until the next successful run rather than serving stale readings.
+
+## One-shot stdout mode
+
+`--scrape.stdout` runs a single collection, writes the metrics to `stdout` in Prometheus text format, and exits without starting an HTTP server. Logs always go to `stderr`.
+
+```bash
+# Quick local or container smoke test
+nvidia_gpu_exporter --scrape.stdout
+
+# Inspect synthetic metrics without a GPU
+nvidia_gpu_exporter --collect.backend=demo --scrape.stdout
+```
+
+Keep in mind:
+
+- Output contains `nvidia_smi_*` and `nvidia_gpu_exporter_build_info` only. `go_*`, `process_*`, and `promhttp_*` are omitted so that the output can be passed directly to `node_exporter`'s textfile collector without colliding with `node_exporter`'s own Go and process metrics.
+- The exit code is `0` when the primary GPU collection succeeds, including when optional per-process, Slurm, or NVML extra families fail softly. It is non-zero when startup or the primary collection fails. When a collection runs and fails, its health metrics (`nvidia_smi_last_collect_success 0`, `nvidia_smi_failed_scrapes_total 1`, and the exit or NVML return code) are still written to `stdout` before exiting.
+- `--web.*` flags and `--shutdown-on-error` are ignored, so you can append `--scrape.stdout` to an existing daemon command line for debugging. `--collect.interval` must be `0`, and `--scrape.stdout` is rejected when running as a Windows service.
+- On the `nvml` backend, the XID event watcher is not started, so XID metrics are omitted. On the `nvml` and `demo` backends, GPM-based metrics (whole-GPU and MIG utilization ratios, C2C throughput, and default Hopper+ whole-GPU and MIG PCIe throughput) are absent because GPM needs two samples across scrapes. Pass `--collect.pcie-throughput` to read PCIe throughput from the direct NVML counter path on a single run.
+- To publish metrics to `node_exporter`'s textfile collector atomically, write to a per-run temporary file in the same directory that does not end in `.prom`, make it readable by `node_exporter`, and rename it on success. Remove both the temporary file and the `.prom` file on failure so that stale healthy readings are not served (alert on `absent(nvidia_smi_last_collect_success)`):
+
+  ```bash
+  dir=/var/lib/node_exporter/textfile_collector
+  tmp=$(mktemp "$dir/.nvidia_gpu.XXXXXX")
+  if nvidia_gpu_exporter --scrape.stdout > "$tmp"; then
+    chmod 0644 "$tmp"
+    mv "$tmp" "$dir/nvidia_gpu.prom"
+  else
+    rm -f "$tmp" "$dir/nvidia_gpu.prom"
+  fi
+  ```
+
+  To keep the previous file during a transient failure instead, drop `"$dir/nvidia_gpu.prom"` from the `rm` line and alert on staleness with `node_textfile_mtime_seconds`.
 
 ## Collection timeout
 
