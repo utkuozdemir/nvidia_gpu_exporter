@@ -60,13 +60,13 @@ In containers this uses host PID visibility (`--pid=host` / `hostPID: true`), an
 
 ## Use cases
 
-- Consumer and prosumer GPUs (GeForce/RTX), workstations and gaming rigs, where datacenter fleet tooling exposes little or does not run
-- Small Kubernetes clusters, edge boxes and homelabs that want GPU metrics, alerts and dashboards without installing the NVIDIA GPU Operator stack
+- Datacenter, prosumer and consumer GPUs (from H200/B200 and L40S to GeForce/RTX) monitored with one uniform metric schema and official Grafana dashboards
+- Kubernetes clusters, Slurm/HPC nodes, edge boxes and single hosts that want GPU metrics and alerts as a single binary or lightweight DaemonSet without requiring the NVIDIA GPU Operator
 - Virtualized or restricted setups (vGPU guests and hypervisor hosts, MIG slices, locked-down containers, WSL2)
-- Mixed fleets of old and new cards across Linux and Windows that need one exporter with a uniform metric schema
+- Mixed fleets of old and new cards across Linux and Windows
 - Remote monitoring of another host over an `ssh` wrapper command (`exec` backend)
 
-If you run a large datacenter fleet on Kubernetes with the GPU Operator already installed, [DCGM-exporter](https://github.com/NVIDIA/dcgm-exporter) is probably the better fit.
+It serves as a standalone alternative to [DCGM-exporter](https://github.com/NVIDIA/dcgm-exporter), reading NVML and `nvidia-smi` directly.
 
 ## Demo mode
 

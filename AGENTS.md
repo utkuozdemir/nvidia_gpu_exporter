@@ -25,10 +25,8 @@ The distribution surface is wide for a project this size: archives, native packa
 `.goreleaser.yml` and `.github/workflows/release.yml` are the authority on what is published and where.
 All of it is published from this repository: the release pipeline ships everything except the dashboards, whose revisions a separate workflow publishes to grafana.com from `main`.
 
-The niche is deliberate.
-DCGM and the NVIDIA GPU Operator own the datacenter fleet-management case.
-This exporter aims at everything `nvidia-smi` can reach and heavier tooling cannot or will not: consumer and prosumer cards, small clusters and edge boxes, virtualized and locked-down environments, mixed old-and-new fleets, and remote scraping over a wrapper command.
-When a change would only make sense for a large managed datacenter fleet, it is probably the wrong project for it.
+The project is a standalone alternative to vendor fleet tooling such as DCGM-exporter, covering consumer, prosumer, and datacenter GPUs alike.
+It aims to expose what NVML and `nvidia-smi` make observable as clean Prometheus metrics, keep up with new GPU generations and driver capabilities as they arrive, and support real-world environments such as Kubernetes, Slurm/HPC, MIG, vGPU, mixed fleets, virtualized and locked-down setups, and remote scraping over a wrapper command.
 
 Compatibility spans every driver generation and operating system at once.
 As drivers evolve, the exporter widens to cover the new shapes while keeping every older driver, card and platform working.
