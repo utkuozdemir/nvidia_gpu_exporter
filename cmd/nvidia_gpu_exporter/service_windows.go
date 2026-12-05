@@ -91,7 +91,7 @@ func (ws *windowsService) Execute(
 	runErr := make(chan error, 1)
 
 	go func() {
-		runErr <- run(ctx, ws.logHandler)
+		runErr <- run(ctx, ws.logHandler, true)
 	}()
 
 	changes <- svc.Status{State: svc.Running, Accepts: accepted}

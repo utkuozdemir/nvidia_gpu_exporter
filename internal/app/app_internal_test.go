@@ -868,3 +868,140 @@ func TestValidateBackendFlagsSlurmJobsDir(t *testing.T) {
 		})
 	}
 }
+
+func TestValidateScrapeStdoutFlags(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name           string
+		scrapeStdout   bool
+		interval       time.Duration
+		windowsService bool
+		wantErr        string
+	}{
+		{name: "disabled with interval and service", interval: 5 * time.Second, windowsService: true},
+		{name: "enabled defaults", scrapeStdout: true},
+		{
+			name:         "enabled rejects positive interval",
+			scrapeStdout: true,
+			interval:     5 * time.Second,
+			wantErr:      "--scrape.stdout cannot be combined with --collect.interval",
+		},
+		{
+			name:           "enabled rejects windows service",
+			scrapeStdout:   true,
+			windowsService: true,
+			wantErr:        "--scrape.stdout cannot be used when running as a Windows service",
+		},
+	}
+
+	for _, testCase := range tests {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			err := validateScrapeStdoutFlags(testCase.scrapeStdout, testCase.interval, testCase.windowsService)
+			if testCase.wantErr != "" {
+				require.ErrorContains(t, err, testCase.wantErr)
+
+				return
+			}
+
+			require.NoError(t, err)
+		})
+	}
+}
+
+type failingWriter struct {
+	err error
+}
+
+func (f failingWriter) Write(_ []byte) (int, error) {
+	return 0, f.err
+}
+
+func TestRunScrapeStdoutFlags(t *testing.T) {
+	t.Parallel()
+
+	t.Run("rejects interval", func(t *testing.T) {
+		t.Parallel()
+
+		var buf bytes.Buffer
+
+		err := Run(t.Context(), []string{
+			"--log.level=error",
+			"--collect.backend=demo",
+			"--collect.interval=5s",
+			"--scrape.stdout",
+		}, Options{Stdout: &buf})
+		require.ErrorContains(t, err, "--scrape.stdout cannot be combined with --collect.interval")
+		assert.Empty(t, buf.String())
+	})
+
+	t.Run("rejects windows service", func(t *testing.T) {
+		t.Parallel()
+
+		var buf bytes.Buffer
+
+		err := Run(t.Context(), []string{
+			"--log.level=error",
+			"--collect.backend=demo",
+			"--scrape.stdout",
+		}, Options{Stdout: &buf, WindowsService: true})
+		require.ErrorContains(t, err, "--scrape.stdout cannot be used when running as a Windows service")
+		assert.Empty(t, buf.String())
+	})
+
+	t.Run("accepts web flags, zero interval, and shutdown-on-error", func(t *testing.T) {
+		t.Parallel()
+
+		var buf bytes.Buffer
+
+		err := Run(t.Context(), []string{
+			"--log.level=error",
+			"--collect.backend=demo",
+			"--collect.interval=0",
+			"--web.listen-address=127.0.0.1:9999",
+			// Reserved daemon route: passes in stdout mode because web flags
+			// are ignored and no HTTP routes are registered.
+			"--web.telemetry-path=/-/healthy",
+			"--shutdown-on-error",
+			"--scrape.stdout",
+		}, Options{Stdout: &buf})
+		require.NoError(t, err)
+		assert.Contains(t, buf.String(), "nvidia_smi_gpu_info")
+	})
+}
+
+func TestRunScrapeStdoutErrors(t *testing.T) {
+	t.Parallel()
+
+	t.Run("cancelled context writes nothing", func(t *testing.T) {
+		t.Parallel()
+
+		ctx, cancel := context.WithCancel(t.Context())
+		cancel()
+
+		var buf bytes.Buffer
+
+		err := Run(ctx, []string{
+			"--log.level=error",
+			"--collect.backend=demo",
+			"--scrape.stdout",
+		}, Options{Stdout: &buf})
+		require.ErrorIs(t, err, context.Canceled)
+		assert.Empty(t, buf.String())
+	})
+
+	t.Run("write error is returned", func(t *testing.T) {
+		t.Parallel()
+
+		writeErr := errors.New("broken pipe")
+
+		err := Run(t.Context(), []string{
+			"--log.level=error",
+			"--collect.backend=demo",
+			"--scrape.stdout",
+		}, Options{Stdout: failingWriter{err: writeErr}})
+		require.ErrorIs(t, err, writeErr)
+	})
+}

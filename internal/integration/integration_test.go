@@ -1,7 +1,9 @@
 package integration_test
 
 import (
+	"bytes"
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -1281,4 +1283,164 @@ func TestNVMLBackendStartupFailureWithoutDriver(t *testing.T) {
 	if !nvmlnative.Available {
 		assert.Contains(t, err.Error(), "not available in this build")
 	}
+}
+
+// TestScrapeStdout verifies one-shot stdout mode across exec and demo
+// backends, including failure exit codes, timeouts, soft auxiliary failures,
+// and the absence of HTTP and Go/process runtime collectors.
+//
+//nolint:funlen // table of independent end-to-end stdout scenarios
+func TestScrapeStdout(t *testing.T) {
+	t.Parallel()
+
+	if *update {
+		t.Skip("expected outputs are being regenerated in this run")
+	}
+
+	t.Run("exec matches expected output", func(t *testing.T) {
+		t.Parallel()
+
+		var buf bytes.Buffer
+
+		err := app.Run(t.Context(), []string{
+			"--log.level=error",
+			"--collect.backend=exec",
+			"--nvidia-smi-command=" + fakeCommand(defaultCapture(t)),
+			"--collect.compute-apps",
+			"--scrape.stdout",
+		}, app.Options{
+			Stdout:   &buf,
+			OnListen: func(_ []net.Addr) { t.Error("OnListen must not be called in --scrape.stdout mode") },
+		})
+		require.NoError(t, err)
+
+		raw := buf.String()
+		assert.Contains(t, raw, "nvidia_gpu_exporter_build_info{")
+		assert.NotContains(t, raw, "\ngo_")
+		assert.NotContains(t, raw, "\nprocess_")
+		assert.NotContains(t, raw, "\npromhttp_")
+
+		want, err := os.ReadFile(filepath.Join("testdata",
+			"linux-x86_64__nvidia-geforce-rtx-2080-super__595.71.05__idle.metrics"))
+		require.NoError(t, err)
+		assert.Equal(t, string(want), filterDeterministic(raw))
+	})
+
+	t.Run("demo matches seeded output", func(t *testing.T) {
+		t.Parallel()
+
+		var buf bytes.Buffer
+
+		err := app.Run(t.Context(), []string{
+			"--log.level=error",
+			"--collect.backend=demo",
+			"--demo-config=" + filepath.Join("testdata", "demo-config.yaml"),
+			"--collect.compute-apps",
+			"--collect.graphics-apps",
+			"--collect.compute-apps-mig",
+			"--collect.compute-apps-identity",
+			"--scrape.stdout",
+		}, app.Options{
+			Stdout:   &buf,
+			OnListen: func(_ []net.Addr) { t.Error("OnListen must not be called in --scrape.stdout mode") },
+		})
+		require.NoError(t, err)
+
+		raw := buf.String()
+		assert.Contains(t, raw, "nvidia_gpu_exporter_build_info{")
+		assert.NotContains(t, raw, "\ngo_")
+		assert.NotContains(t, raw, "\nprocess_")
+		assert.NotContains(t, raw, "\npromhttp_")
+
+		want, err := os.ReadFile(filepath.Join("testdata", "demo__seeded.metrics"))
+		require.NoError(t, err)
+		assert.Equal(t, string(want), filterDeterministic(raw))
+	})
+
+	t.Run("failing query prints health metrics and returns exit error", func(t *testing.T) {
+		t.Parallel()
+
+		var buf bytes.Buffer
+
+		err := app.Run(t.Context(), []string{
+			"--log.level=error",
+			"--collect.backend=exec",
+			"--nvidia-smi-command='" + fakeBin + "' --exit 7",
+			"--scrape.stdout",
+		}, app.Options{Stdout: &buf})
+		require.Error(t, err)
+
+		exitErr, ok := errors.AsType[*exec.ExitError](err)
+		require.True(t, ok, "expected wrapped *exec.ExitError, got %T: %v", err, err)
+		assert.Equal(t, 7, exitErr.ExitCode())
+
+		raw := buf.String()
+		assert.Contains(t, raw, "nvidia_smi_last_collect_success 0")
+		assert.Contains(t, raw, "nvidia_smi_command_exit_code 7")
+		assert.Contains(t, raw, "nvidia_smi_failed_scrapes_total 1")
+		assert.NotContains(t, raw, "nvidia_smi_gpu_info")
+	})
+
+	t.Run("timeout prints health metrics and returns error", func(t *testing.T) {
+		t.Parallel()
+
+		var buf bytes.Buffer
+
+		err := app.Run(t.Context(), []string{
+			"--log.level=error",
+			"--collect.backend=exec",
+			"--collect.timeout=200ms",
+			"--nvidia-smi-command=" + fakeCommand(defaultCapture(t), "--delay", "5s"),
+			"--scrape.stdout",
+		}, app.Options{Stdout: &buf})
+		require.Error(t, err)
+
+		exitErr, ok := errors.AsType[*exec.ExitError](err)
+		require.True(t, ok, "expected wrapped *exec.ExitError on killed subprocess, got %T: %v", err, err)
+		assert.Equal(t, -1, exitErr.ExitCode())
+
+		raw := buf.String()
+		assert.Contains(t, raw, "nvidia_smi_last_collect_success 0")
+		assert.Contains(t, raw, "nvidia_smi_failed_scrapes_total 1")
+		assert.NotContains(t, raw, "nvidia_smi_gpu_info")
+	})
+
+	t.Run("cancelled mid-collection writes nothing", func(t *testing.T) {
+		t.Parallel()
+
+		ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
+		defer cancel()
+
+		var buf bytes.Buffer
+
+		err := app.Run(ctx, []string{
+			"--log.level=error",
+			"--collect.backend=exec",
+			"--nvidia-smi-command=" + fakeCommand(defaultCapture(t), "--delay", "5s"),
+			"--scrape.stdout",
+		}, app.Options{Stdout: &buf})
+		require.ErrorIs(t, err, context.DeadlineExceeded)
+		assert.Empty(t, buf.String())
+	})
+
+	t.Run("soft per-process failure still exits zero", func(t *testing.T) {
+		t.Parallel()
+
+		var buf bytes.Buffer
+
+		err := app.Run(t.Context(), []string{
+			"--log.level=error",
+			"--collect.backend=exec",
+			"--nvidia-smi-command=" + fakeCommand(defaultCapture(t), "--fail-arg", "PIDS"),
+			"--collect.compute-apps",
+			"--scrape.stdout",
+		}, app.Options{Stdout: &buf})
+		require.NoError(t, err)
+
+		raw := buf.String()
+		assert.Contains(t, raw, "nvidia_smi_last_collect_success 1")
+		assert.Contains(t, raw, "nvidia_smi_gpu_info")
+		assert.Contains(t, raw, "nvidia_smi_compute_apps_last_collect_success 0")
+		assert.NotContains(t, raw, "nvidia_smi_compute_app_info")
+	})
 }
