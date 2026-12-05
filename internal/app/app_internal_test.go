@@ -784,3 +784,87 @@ func filterPrefixLines(body, prefix string) string {
 
 	return strings.Join(out, "\n")
 }
+
+//nolint:funlen // table-driven flag validation cases
+func TestValidateBackendFlagsSlurmJobsDir(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name    string
+		flags   backendFlagSet
+		wantErr string
+	}{
+		{
+			name: "linux nvml allowed",
+			flags: backendFlagSet{
+				backend:          backendNVML,
+				nvidiaSmiCommand: nvidiasmi.DefaultCommand,
+				slurmJobsDir:     "/run/nvidia_gpu_exporter/slurm",
+				goos:             "linux",
+			},
+		},
+		{
+			name: "linux default exec allowed",
+			flags: backendFlagSet{
+				backend:          backendExec,
+				nvidiaSmiCommand: nvidiasmi.DefaultCommand,
+				slurmJobsDir:     "/run/nvidia_gpu_exporter/slurm",
+				goos:             "linux",
+			},
+		},
+		{
+			name: "darwin demo allowed",
+			flags: backendFlagSet{
+				backend:          backendDemo,
+				nvidiaSmiCommand: nvidiasmi.DefaultCommand,
+				slurmJobsDir:     "/tmp/slurm",
+				goos:             "darwin",
+			},
+		},
+		{
+			name: "custom nvidia-smi-command rejected",
+			flags: backendFlagSet{
+				backend:          backendExec,
+				nvidiaSmiCommand: "ssh gpu-host nvidia-smi",
+				slurmJobsDir:     "/run/nvidia_gpu_exporter/slurm",
+				goos:             "linux",
+			},
+			wantErr: "--collect.slurm-jobs-dir cannot be combined with --nvidia-smi-command",
+		},
+		{
+			name: "windows nvml rejected",
+			flags: backendFlagSet{
+				backend:          backendNVML,
+				nvidiaSmiCommand: nvidiasmi.DefaultCommand,
+				slurmJobsDir:     "/run/nvidia_gpu_exporter/slurm",
+				goos:             "windows",
+			},
+			wantErr: "--collect.slurm-jobs-dir requires Linux or --collect.backend=demo",
+		},
+		{
+			name: "darwin exec rejected",
+			flags: backendFlagSet{
+				backend:          backendExec,
+				nvidiaSmiCommand: nvidiasmi.DefaultCommand,
+				slurmJobsDir:     "/run/nvidia_gpu_exporter/slurm",
+				goos:             "darwin",
+			},
+			wantErr: "--collect.slurm-jobs-dir requires Linux or --collect.backend=demo",
+		},
+	}
+
+	for _, testCase := range tests {
+		t.Run(testCase.name, func(t *testing.T) {
+			t.Parallel()
+
+			err := validateBackendFlags(testCase.flags)
+			if testCase.wantErr != "" {
+				require.ErrorContains(t, err, testCase.wantErr)
+
+				return
+			}
+
+			require.NoError(t, err)
+		})
+	}
+}

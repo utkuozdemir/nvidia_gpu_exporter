@@ -58,6 +58,8 @@ On Kubernetes, those container IDs join with `kube-state-metrics` in PromQL to g
 
 In containers this uses host PID visibility (`--pid=host` / `hostPID: true`), and needs no container runtime socket or Kubernetes API permissions. It is opt-in: see [Workload attribution in CONFIGURE.md](docs/CONFIGURE.md#workload-attribution) to enable it and [METRICS.md](docs/METRICS.md#workload-attribution-and-kubernetes-joins) for the PromQL queries.
 
+On Slurm HPC nodes, `--collect.slurm-jobs-dir` reads per-job allocation files written by Slurm Prolog and Epilog hooks and exports `nvidia_smi_slurm_job_info` (`job_id`, `job_user`, `job_partition`) for PromQL joins against per-GPU and MIG metrics. See [SLURM.md](docs/SLURM.md).
+
 ## Use cases
 
 - Datacenter, prosumer and consumer GPUs (from H200/B200 and L40S to GeForce/RTX) monitored with one uniform metric schema and official Grafana dashboards
@@ -107,6 +109,7 @@ Release artifacts, container images, and Helm charts are signed and carry GitHub
 
 - [CONFIGURE.md](docs/CONFIGURE.md): flags, collection backends, per-process metrics and workload attribution, background collection, timeouts and `/-/gpu-healthy`.
 - [METRICS.md](docs/METRICS.md): metric families, labels, enum mappings, MIG and XID semantics, and Kubernetes / `vLLM` PromQL joins.
+- [SLURM.md](docs/SLURM.md): Slurm job attribution hooks, setup, `nvidia_smi_slurm_job_info`, and PromQL joins.
 
 ## Contributing
 

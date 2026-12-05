@@ -587,3 +587,11 @@ Keep three constraints in mind for clean attribution:
   `[1h]` requires dedicated GPU assignment where that single pod held the GPU
   across the window (no time-slicing, pod replacement or other GPU process on
   the same physical GPU).
+
+## Slurm job attribution
+
+With `--collect.slurm-jobs-dir`, the exporter emits one opt-in gauge family linking active Slurm jobs to their allocated GPUs and MIG devices:
+
+- `nvidia_smi_slurm_job_info{uuid, gpu_instance_id, compute_instance_id, job_id, job_user, job_partition}` (constant `1`): one series per active `(job, GPU or MIG device)` allocation. `gpu_instance_id` and `compute_instance_id` are empty for whole-GPU allocations and populated for MIG allocations (`nvml` and `demo`).
+
+See [SLURM.md](SLURM.md) for the hook scripts, `slurm.conf` setup, and PromQL join queries (exclusive GPUs, idle allocations, shared GPUs, and MIG).
