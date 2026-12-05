@@ -4,9 +4,22 @@ This page describes the exported metrics and what they mean.
 
 Which metrics appear depends on your GPU, driver, operating system and collection backend (`nvml` or `exec`). For every metric both backends serve, the exported series shares the same metric name, base unit, label set and enum mapping, while `nvml` preserves native driver precision (bytes, milliwatts, and `1/16` degree Celsius `nvidia_smi_temperature_gpu` resolution on R620 and newer drivers via field ID `308`) and serves fields that `nvidia-smi` marks deprecated while the driver library still answers. The collection status metric differs by backend: `nvml` reports `nvidia_smi_nvml_return_code` in place of `nvidia_smi_command_exit_code`.
 
-On top of that shared core, the `nvml` backend serves the driver-only metric families described below. The `demo` backend synthesizes the full `nvml` surface, see [CONFIGURE.md](CONFIGURE.md#demo-mode).
+On top of that shared core, the `nvml` backend serves the driver-only metric families described below. The `demo` backend synthesizes the full `nvml` surface, see [DEMO.md](DEMO.md).
 
 For complete real scrape outputs across captured GPUs and drivers, see [internal/integration/testdata](../internal/integration/testdata). The exporter also exposes the standard Go runtime, process and `promhttp` metric families.
+
+- [NVML-only metrics](#nvml-only-metrics)
+  - [Energy, PCIe and NVLink](#energy-pcie-and-nvlink)
+  - [Fans, BAR1 memory, thermal thresholds, power and health](#fans-bar1-memory-thermal-thresholds-power-and-health)
+  - [Whole-GPU GPM activity](#whole-gpu-gpm-activity)
+  - [MIG instances](#mig-instances)
+  - [vGPU instances on hypervisor hosts](#vgpu-instances-on-hypervisor-hosts)
+  - [XID errors](#xid-errors)
+- [CUDA version](#cuda-version)
+- [Enum-valued metrics](#enum-valued-metrics)
+- [What a scrape looks like](#what-a-scrape-looks-like)
+- [Workload attribution and Kubernetes joins](#workload-attribution-and-kubernetes-joins)
+- [Slurm job attribution](#slurm-job-attribution)
 
 ## NVML-only metrics
 
@@ -423,175 +436,12 @@ The full set is much larger and varies by hardware. See
 [internal/integration/testdata](../internal/integration/testdata) for
 complete outputs across every captured GPU.
 
-## Per-process metrics (opt-in)
+## Workload attribution and Kubernetes joins
 
-With `--collect.compute-apps` enabled, the exporter additionally emits one
-set of series per process holding a compute or CUDA MPS context on a GPU. See
-the [configuration reference](CONFIGURE.md#per-process-gpu-metrics) for the
-caveats around containers, Windows and MIG.
+With `--collect.compute-apps` or `--collect.graphics-apps`, the exporter emits per-process GPU memory and engine utilization families (`nvidia_smi_compute_app_*`, `nvidia_smi_compute_apps*`, `nvidia_smi_graphics_app_*`, `nvidia_smi_graphics_apps*`). Add `--collect.compute-apps-identity` to label processes with `container_id` and `systemd_unit`, or `--collect.compute-apps-mig` to add `gpu_instance_id` and `compute_instance_id`.
 
-```text
-# HELP nvidia_smi_compute_app_info A metric with a constant '1' value labeled by the identity of a process with a compute context on a GPU.
-# TYPE nvidia_smi_compute_app_info gauge
-nvidia_smi_compute_app_info{pid="10291",process_name="/root/tools/memhog",uuid="00000000-0000-0000-0000-000000000000"} 1
-nvidia_smi_compute_app_info{pid="10309",process_name="./gpu_burn",uuid="00000000-0000-0000-0000-000000000000"} 1
-# HELP nvidia_smi_compute_app_used_memory_bytes GPU memory used by the process. Absent when the driver cannot report it (e.g. Windows WDDM).
-# TYPE nvidia_smi_compute_app_used_memory_bytes gauge
-nvidia_smi_compute_app_used_memory_bytes{pid="10291",process_name="/root/tools/memhog",uuid="00000000-0000-0000-0000-000000000000"} 2.690646016e+09
-nvidia_smi_compute_app_used_memory_bytes{pid="10309",process_name="./gpu_burn",uuid="00000000-0000-0000-0000-000000000000"} 2.9605494784e+10
-# HELP nvidia_smi_compute_apps Number of processes with a compute context on the GPU.
-# TYPE nvidia_smi_compute_apps gauge
-nvidia_smi_compute_apps{uuid="00000000-0000-0000-0000-000000000000"} 2
-# HELP nvidia_smi_compute_apps_last_collect_success Whether the most recent per-process collection succeeded (1) or not (0)
-# TYPE nvidia_smi_compute_apps_last_collect_success gauge
-nvidia_smi_compute_apps_last_collect_success 1
-```
-
-With `--collect.compute-apps`, the exporter also emits up to six per-process
-engine utilization gauges (`0.0` to `1.0`) on the same label set:
-
-- `nvidia_smi_compute_app_sm_utilization_ratio`: SM (3D/compute) utilization
-  ratio of the process over the driver's recent sampling window.
-- `nvidia_smi_compute_app_memory_utilization_ratio`: memory bandwidth
-  utilization ratio of the process over the driver's recent sampling window.
-- `nvidia_smi_compute_app_encoder_utilization_ratio`: video encoder (NVENC)
-  utilization ratio of the process over the driver's recent sampling window.
-- `nvidia_smi_compute_app_decoder_utilization_ratio`: video decoder (NVDEC)
-  utilization ratio of the process over the driver's recent sampling window.
-- `nvidia_smi_compute_app_jpeg_utilization_ratio`: JPEG engine (NVJPG)
-  utilization ratio of the process over the driver's recent sampling window.
-- `nvidia_smi_compute_app_ofa_utilization_ratio`: Optical Flow Accelerator
-  (OFA) utilization ratio of the process over the driver's recent sampling
-  window.
-
-Active processes that were idle during the sampling window report `0`. On
-`nvml`, R550 and newer drivers read all six engines via
-`nvmlDeviceGetProcessesUtilizationInfo` while older drivers fall back to
-`nvmlDeviceGetProcessUtilization` and omit `jpeg` and `ofa`. On `exec`,
-`nvidia-smi pmon -c 1` supplies the utilization percentages. On non-MIG GPUs,
-`-` cells in columns present in the `pmon` header report `0`, while columns
-absent from older `pmon` headers (such as pre-R550 `jpg` and `ofa`) are
-omitted. When per-process utilization is unavailable (such as on MIG-enabled
-GPUs, or inside a container without host PID visibility where `pmon` cannot
-observe host PIDs), the utilization series are omitted while `*_app_info` and
-`*_app_used_memory_bytes` are still served.
-
-`--collect.graphics-apps` emits the matching series for processes holding a
-graphics context on a GPU (`nvidia_smi_graphics_app_info`,
-`nvidia_smi_graphics_app_used_memory_bytes`,
-`nvidia_smi_graphics_app_sm_utilization_ratio`,
-`nvidia_smi_graphics_app_memory_utilization_ratio`,
-`nvidia_smi_graphics_app_encoder_utilization_ratio`,
-`nvidia_smi_graphics_app_decoder_utilization_ratio`,
-`nvidia_smi_graphics_app_jpeg_utilization_ratio`,
-`nvidia_smi_graphics_app_ofa_utilization_ratio`, `nvidia_smi_graphics_apps`,
-and `nvidia_smi_graphics_apps_last_collect_success`). A process that holds
-both a compute and a graphics context appears in both families and shares the
-same PID-level utilization reading.
-
-### Workload attribution and Kubernetes joins
-
-With `--collect.compute-apps-identity` (requires `--collect.compute-apps` or
-`--collect.graphics-apps`, and Linux or the demo backend), the per-process
-`*_app_info`, `*_app_used_memory_bytes`, and `*_app_*_utilization_ratio` series
-additionally carry two best-effort workload identity labels read from
-`/proc/<pid>/cgroup` on Linux (synthesized in `demo` mode, and requiring host
-PID visibility when the exporter runs in a container):
-
-- `container_id`: the lowercase 64-character hexadecimal container ID for
-  processes running inside a Docker, containerd, CRI-O or Podman container, or
-  empty when no recognized container cgroup could be read.
-- `systemd_unit`: the innermost systemd unit in the process's cgroup path when
-  that unit is a `.service` (for example `ollama.service`), or empty when
-  `container_id` is set, when the innermost unit is a `.scope` (such as a login
-  session or `init.scope`), or when it is the user manager
-  (`user@<uid>.service`).
-
-The two labels are mutually exclusive: a container running under a runtime
-service (such as `docker.service` or a Podman Quadlet unit) reports
-`container_id` and leaves `systemd_unit` empty. An empty label means no
-recognized container or service cgroup was readable (for example, a process in
-a login session, a process that exited before `/proc/<pid>/cgroup` was read, or
-an inaccessible `/proc`). It is opt-in because it changes the label set of the
-per-process series.
-
-On Kubernetes, join `container_id` against `kube_pod_container_info` from
-`kube-state-metrics` in the same cluster (after stripping its runtime scheme
-prefix such as `containerd://`) to attribute per-process GPU memory (or engine
-utilization via `nvidia_smi_compute_app_*_utilization_ratio`) to a pod and
-container (returning series for matched Kubernetes containers):
-
-```promql
-nvidia_smi_compute_app_used_memory_bytes{container_id!=""}
-  * on (container_id) group_left (namespace, pod, container)
-    max by (container_id, namespace, pod, container) (
-      label_replace(
-        kube_pod_container_info{container_id!=""},
-        "container_id", "$1", "container_id", "^[a-z0-9-]+://([0-9a-f]{64})$"
-      )
-    )
-```
-
-### Correlating with vLLM (pod attribution and energy per token)
-
-When running `vLLM` (or another inference server that exports Prometheus
-metrics) alongside `nvidia_gpu_exporter`, the same `container_id` join bridges
-the GPU's `uuid` to the `vLLM` pod (`namespace`, `pod`). Once `uuid` is mapped
-to `(namespace, pod)`, any per-GPU series (`nvidia_smi_power_draw_watts`,
-`nvidia_smi_energy_joules_total`, `nvidia_smi_temperature_gpu`,
-`nvidia_smi_dram_bandwidth_utilization_ratio`) can be grouped by pod or joined
-with `vLLM` series:
-
-```promql
-max by (uuid, namespace, pod) (
-  nvidia_smi_compute_app_info{container_id!=""}
-    * on (container_id) group_left (namespace, pod)
-      max by (container_id, namespace, pod) (
-        label_replace(
-          kube_pod_container_info{container_id!=""},
-          "container_id", "$1", "container_id", "^[a-z0-9-]+://([0-9a-f]{64})$"
-        )
-      )
-)
-```
-
-To compute GPU energy in joules per generated token over a 1-hour window on a
-dedicated single-workload node, use the hardware energy counter in `nvml` mode:
-
-```promql
-sum(increase(nvidia_smi_energy_joules_total[1h]))
-  / (sum(increase(vllm:generation_tokens_total[1h])) > 0)
-```
-
-In `exec` mode, where `nvidia_smi_energy_joules_total` is not available,
-integrate sampled power draw over the same window (`1 W * 3600 s = 3600 J`):
-
-```promql
-sum(avg_over_time(nvidia_smi_power_draw_watts[1h]) * 3600)
-  / (sum(increase(vllm:generation_tokens_total[1h])) > 0)
-```
-
-On nodes running multiple `vLLM` pods on dedicated GPUs, join the numerator
-with the `(uuid, namespace, pod)` mapping above and aggregate both sides
-`by (namespace, pod)`.
-
-Keep three constraints in mind for clean attribution:
-
-- Use the same lookback window (`[1h]` above) in both the numerator and the
-  denominator.
-- Filter zero-token windows (`> 0` on the denominator) so idle periods do not
-  divide idle GPU baseload power by zero or near-zero token counts.
-- `nvidia_smi_energy_joules_total` and `nvidia_smi_power_draw_watts` are
-  per-GPU, and `nvidia_smi_compute_app_info` reflects whichever pod holds a
-  CUDA context at query time. Per-pod energy attribution over a window like
-  `[1h]` requires dedicated GPU assignment where that single pod held the GPU
-  across the window (no time-slicing, pod replacement or other GPU process on
-  the same physical GPU).
+See [WORKLOAD_ATTRIBUTION.md](WORKLOAD_ATTRIBUTION.md) for the full metric list, operational caveats, Kubernetes `kube-state-metrics` PromQL joins, and `vLLM` correlation.
 
 ## Slurm job attribution
 
-With `--collect.slurm-jobs-dir`, the exporter emits one opt-in gauge family linking active Slurm jobs to their allocated GPUs and MIG devices:
-
-- `nvidia_smi_slurm_job_info{uuid, gpu_instance_id, compute_instance_id, job_id, job_user, job_partition}` (constant `1`): one series per active `(job, GPU or MIG device)` allocation. `gpu_instance_id` and `compute_instance_id` are empty for whole-GPU allocations and populated for MIG allocations (`nvml` and `demo`).
-
-See [SLURM.md](SLURM.md) for the hook scripts, `slurm.conf` setup, and PromQL join queries (exclusive GPUs, idle allocations, shared GPUs, and MIG).
+With `--collect.slurm-jobs-dir`, the exporter emits `nvidia_smi_slurm_job_info` (constant `1`) linking active Slurm jobs to their allocated GPUs and MIG devices. See [SLURM.md](SLURM.md) for the label schema, hook scripts, `slurm.conf` setup, and PromQL join queries (exclusive GPUs, idle allocations, shared GPUs, and MIG).

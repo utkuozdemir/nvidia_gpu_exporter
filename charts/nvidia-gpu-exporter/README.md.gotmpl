@@ -125,7 +125,7 @@ extraArgs:
 Join `container_id` with `kube_pod_container_info` from `kube-state-metrics`
 to group per-process GPU memory and utilization by `namespace`, `pod` and
 `container` (see the
-[metrics reference](https://github.com/utkuozdemir/nvidia_gpu_exporter/blob/main/docs/METRICS.md#workload-attribution-and-kubernetes-joins)
+[workload attribution guide](https://github.com/utkuozdemir/nvidia_gpu_exporter/blob/main/docs/WORKLOAD_ATTRIBUTION.md#kubernetes-joins)
 for the PromQL queries).
 
 On MIG-enabled GPUs, processes are attributed to the parent GPU's UUID by

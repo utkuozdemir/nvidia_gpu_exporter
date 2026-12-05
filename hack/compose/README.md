@@ -183,8 +183,8 @@ Field names are nvidia-smi query fields; see `internal/captures/README.md`.
 To drive a different card, change `capture:` to any embedded capture name
 (the demo backend embeds the H200 and RTX 4080 SUPER captures; the fake
 binary embeds the full corpus). The `extras:` block (MIG topology, XID
-events, PCIe ranges) is read by the demo backend and ignored by the fake —
-the full reference is the demo mode section in `docs/CONFIGURE.md`.
+events, PCIe ranges) is read by the demo backend and ignored by the fake,
+and the full reference is in `docs/DEMO.md`.
 
 ## Regenerate the README's dashboard images
 

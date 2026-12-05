@@ -6,7 +6,6 @@ The exporter is configured with command line flags only. This page lists them an
 - [TLS, authentication and FIPS 140-3](#tls-authentication-and-fips-140-3)
 - [Native NVML backend](#native-nvml-backend)
 - [Per-process GPU metrics](#per-process-gpu-metrics)
-  - [Workload attribution](#workload-attribution)
 - [Slurm job attribution](#slurm-job-attribution)
 - [Background collection](#background-collection)
 - [Collection timeout](#collection-timeout)
@@ -205,7 +204,7 @@ nvidia_gpu_exporter --collect.backend=exec
 
 On macOS and in the Linux `-static` release archive (built with `CGO_ENABLED=0`), `exec` is the default backend and `nvml` is not compiled in.
 
-What each backend supports (`demo` serves synthetic data, see [Demo mode](#demo-mode)):
+What each backend supports (`demo` serves synthetic data, see [DEMO.md](DEMO.md)):
 
 | Capability | nvml (default on Linux/Windows) | exec | demo |
 | --- | --- | --- | --- |
@@ -256,51 +255,11 @@ Other notes on `nvml`:
 
 ## Per-process GPU metrics
 
-`--collect.compute-apps` exports one set of metrics per process holding a compute or CUDA MPS context on a GPU (`nvml` reads `GetComputeRunningProcesses` and `GetMPSComputeRunningProcesses`, while `exec` reads `nvidia-smi -q -d PIDS` and `nvidia-smi pmon -c 1`):
-
-```text
-nvidia_smi_compute_app_info{uuid="...",pid="1234",process_name="/usr/bin/python3"} 1
-nvidia_smi_compute_app_used_memory_bytes{uuid="...",pid="1234",process_name="/usr/bin/python3"} 2.690646016e+09
-nvidia_smi_compute_apps{uuid="..."} 3
-nvidia_smi_compute_apps_last_collect_success 1
-```
-
-`nvidia_smi_compute_apps` reports `0` for an idle GPU. When the per-process query fails, all per-process series are omitted and `nvidia_smi_compute_apps_last_collect_success` reads `0`, so a failed query never looks like an idle GPU.
-
-`--collect.graphics-apps` exports the matching `nvidia_smi_graphics_app_*` and `nvidia_smi_graphics_apps*` families for processes holding a graphics context (Xorg, Wayland compositors, games, 3D rendering) across `nvml`, `exec` and `demo`.
-
-Operational details:
-
-- **Container PID visibility**: Process visibility follows the PID namespace. Run the container with `--pid=host` (Docker) or `hostPID: true` (Kubernetes) to see processes from other containers and pods. A host that mounts `/proc` with `hidepid` hides other users' process names from the exporter's non-root uid.
-- **Windows WDDM**: The driver does not report per-process memory in WDDM mode, so `used_memory_bytes` is omitted while `compute_app_info` and `compute_apps` still work.
-- **MIG container permissions**: A containerized exporter on a MIG-enabled GPU needs privileged mode, `NVIDIA_MIG_MONITOR_DEVICES=all` and host PID sharing for full visibility. Without privileged mode, per-MIG inventory, memory and activity still work, while GPU-level memory fields and per-process lists read `[Insufficient Permissions]`. See the [chart README](../charts/nvidia-gpu-exporter/README.md#per-process-gpu-metrics) for the Kubernetes `securityContext` block.
-- **Series cardinality**: Because the `pid` label changes as processes start and stop, short-lived processes create short-lived time series. This is why per-process collection is opt-in.
-- **Subprocess cost in `exec` mode**: Enabling per-process collection on the `exec` backend adds one `nvidia-smi -q -d PIDS` run per collection plus one `nvidia-smi pmon -c 1` run per 4 active non-MIG GPUs (~85ms total on a single local GPU). Pair it with `--collect.interval` on large multi-GPU nodes or when scraping remotely over `ssh`.
-
-### Workload attribution
-
-On Linux, `--collect.compute-apps-identity` reads `/proc/<pid>/cgroup` and adds `container_id` (Docker, containerd, CRI-O, Podman) and `systemd_unit` (such as `ollama.service`) labels to the per-process series from `--collect.compute-apps` and `--collect.graphics-apps` (synthesized on any platform in `demo` mode):
-
-```bash
-# Host binary or systemd service on Linux
-nvidia_gpu_exporter --collect.compute-apps --collect.compute-apps-identity
-
-# Docker container (--pid=host is required to see host and sibling-container PIDs)
-docker run -d --name nvidia_gpu_exporter --restart unless-stopped \
-  --gpus all -e NVIDIA_DRIVER_CAPABILITIES=utility --pid=host -p 9835:9835 \
-  utkuozdemir/nvidia_gpu_exporter:latest \
-  --collect.compute-apps --collect.compute-apps-identity
-```
-
-It cannot be combined with a non-default `--nvidia-smi-command`. For Kubernetes (`hostPID: true`), see the [Helm chart README](../charts/nvidia-gpu-exporter/README.md#workload-attribution). For label details and Kubernetes PromQL joins, see [METRICS.md](METRICS.md#workload-attribution-and-kubernetes-joins).
-
-On MIG-enabled GPUs, processes are attributed to the parent GPU's UUID by default. Add `--collect.compute-apps-mig` to attach `gpu_instance_id` and `compute_instance_id` labels (`nvml`, `exec` and `demo`). Per-process utilization (`*_app_*_utilization_ratio`) is omitted on MIG-enabled GPUs (synthesized in `demo` mode).
+Per-process collection (`--collect.compute-apps`, `--collect.graphics-apps`) and its optional identity and MIG labels (`--collect.compute-apps-identity`, `--collect.compute-apps-mig`) are opt-in. See [WORKLOAD_ATTRIBUTION.md](WORKLOAD_ATTRIBUTION.md) for host PID requirements, operational caveats, exported metrics, Kubernetes `kube-state-metrics` PromQL joins, and `vLLM` correlation.
 
 ## Slurm job attribution
 
-On Linux HPC nodes running Slurm, `--collect.slurm-jobs-dir` reads per-job GPU allocation files written by Slurm Prolog and Epilog hooks and exports `nvidia_smi_slurm_job_info`.
-
-It requires Linux (or `--collect.backend=demo` on any OS) and cannot be combined with a custom `--nvidia-smi-command`. See [SLURM.md](SLURM.md) for the hook scripts, `slurm.conf` setup, Docker SELinux mount options, and PromQL join queries.
+On Linux HPC nodes running Slurm, `--collect.slurm-jobs-dir` reads per-job GPU allocation files written by Slurm Prolog and Epilog hooks and exports `nvidia_smi_slurm_job_info`. See [SLURM.md](SLURM.md) for the hook scripts, `slurm.conf` setup, container mount options, and PromQL join queries.
 
 ## Background collection
 
@@ -390,51 +349,4 @@ This requires a binary install or a custom container image that includes `ssh`, 
 
 ## Demo mode
 
-`--collect.backend=demo` serves synthetic data matching the `nvml` backend's metric surface, with no GPU, driver or Linux required:
-
-```bash
-nvidia_gpu_exporter --collect.backend demo
-```
-
-The built-in setup simulates two H200 GPUs, a MIG topology on the first GPU, the second GPU sliced into two vGPUs as on a hypervisor host, and a pre-seeded XID history. Pass `--demo-config` to customize the scenario:
-
-```yaml
-# Embedded captures:
-# linux-x86_64__nvidia-h200__590.48.01.txt
-# linux-x86_64__nvidia-geforce-rtx-4080-super__595.71.05.txt
-capture: linux-x86_64__nvidia-h200__590.48.01.txt
-state: load      # idle or load
-gpus: 4          # replicate the captured GPU into this many
-fluctuate: true  # jitter moving values between scrapes
-extras:
-  seed: 42
-  energy-fallback-power-watts: 120
-  pcie:
-    tx-bytes-per-second: {min: 0.2e9, max: 3e9}
-    rx-bytes-per-second: {min: 0.5e9, max: 8e9}
-  mig:
-    - gpu: 0         # index into the simulated GPU list
-      instances:
-        - {gi: 2, profile: 3g.71gb, cis: 2, busy: true}
-        - {gi: 7, profile: 1g.18gb}
-  vgpu:
-    - gpu: 1         # simulated as a hypervisor host GPU in vGPU mode
-      type: NVIDIA H200-70C  # size is read from the name, or set memory-total-bytes
-      instances:
-        - {busy: true}
-        - {}
-  xids:
-    initial: [{gpu: 1, xid: 79, count: 2}]
-    interval: 10m    # omit to disable periodic XID injection
-    codes: [13, 31, 79]
-```
-
-The top-level keys (`capture`, `state`, `gpus`, `fluctuate`) configure the embedded fake `nvidia-smi` (see `cmd/fake-nvidia-smi` for the full key reference), and `extras` configures the synthesized NVML-only families. The config file is re-read on every collection cycle so edits apply without a restart (including refreshing `cuda_version` if switching captures changes `driver_version`).
-
-Differences from the real `nvml` backend worth knowing when developing dashboards:
-
-- PCIe throughput is always on for every GPU in `demo` mode, whereas on `nvml` it is exported by default only on non-MIG GPUs with GPM and requires `--collect.pcie-throughput` elsewhere.
-- Per-process utilization is synthesized on every GPU in `demo` mode so a single card can exercise both MIG and process panels at once, whereas `nvml` omits `*_app_*_utilization_ratio` on MIG-enabled GPUs.
-- C2C families (`nvidia_smi_c2c_links`, `nvidia_smi_c2c_active_links`, `nvidia_smi_c2c_throughput_*`) and signed T.Limit thresholds (`nvidia_smi_temperature_tlimit_threshold_*`) are not synthesized in `demo` mode because the default demo topology simulates PCIe GPUs with absolute thermal thresholds.
-- A simulated vGPU host GPU uses one configured vGPU type, whereas a real GPU can host any supported type. Every simulated vGPU reports utilization on every cycle, whereas `nvml` omits utilization series when the driver returns no reading. A GPU cannot have both a `mig` and a `vgpu` entry.
-- For deterministic values across runs, set `extras.seed` and `fluctuate: false`.
+`--collect.backend=demo` serves synthetic data matching the `nvml` backend's metric surface with no GPU, driver or Linux required. Pass `--demo-config` to customize the simulated GPUs, MIG slices, vGPUs, and XID events. See [DEMO.md](DEMO.md) for the config reference and differences from the real `nvml` backend.
