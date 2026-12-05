@@ -1,10 +1,11 @@
 # Machine "datacenter": an eight-GPU H200 node, the shape an HGX box actually
 # ships in, with MIG topologies on two cards (GPU 0's first GPU instance hosts
 # two compute instances, the live probe for dashboard join cardinality), a
-# pre-seeded XID history and slow ongoing XID events. Served by BOTH dev-stack
-# flavors: exec-datacenter replays the table through the fake nvidia-smi (which
-# ignores the extras block - the exec surface honestly has no MIG/XID/energy
-# families), nvml-datacenter serves the full surface through the demo backend.
+# hypervisor-host vGPU placement on GPU 7, a pre-seeded XID history and slow
+# ongoing XID events. Served by BOTH dev-stack flavors: exec-datacenter replays
+# the table through the fake nvidia-smi (which ignores the extras block - the
+# exec surface honestly has no MIG/vGPU/XID/energy families), nvml-datacenter
+# serves the full surface through the demo backend.
 # Both re-read this file on every scrape/collection cycle; a demo-side edit
 # resets the synthesized counters, like a driver reload.
 #
@@ -147,8 +148,9 @@ gpus:
       pstate:             {min: 3, max: 5}
       clocks.current.graphics: {min: 900, max: 1300}
       clocks.current.sm:       {min: 900, max: 1300}
-  # 7: the other end of the same job, hot and working flat out, but not at its
-  # thermal target: nothing throttles it
+  # 7: the simulated vGPU host card (one busy guest and one idle guest), hot
+  # and working flat out so the overview dashboard populates the vGPU row
+  # without conflicting with MIG on GPUs 0 and 3
   - overrides:
       utilization.gpu:    {min: 94, max: 100}
       utilization.memory: {min: 70, max: 83}
@@ -196,6 +198,12 @@ extras:
       instances:
         - {gi: 1, profile: 3g.71gb, busy: true}
         - {gi: 5, profile: 2g.35gb, busy: true}
+  vgpu:
+    - gpu: 7
+      type: NVIDIA H200X-70C
+      instances:
+        - {busy: true}
+        - {}
   xids:
     initial:
       # one per alert tier: 79 fires the critical Xid alert and 94 the warning

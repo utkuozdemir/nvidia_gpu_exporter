@@ -5517,6 +5517,639 @@
       ],
       "title": "XID / MIG / Power / PCIe (NVML mode only)",
       "type": "row"
+    },
+    {
+      "collapsed": true,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 39
+      },
+      "id": 73,
+      "panels": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Active vGPU instances on the selected GPU, with vGPU profile, VM ID, vGPU UUID, GPU utilization, framebuffer usage, and license state. Served only by the nvml and demo backends on Linux hypervisor hosts, absent under the exec backend and on Windows.",
+          "fieldConfig": {
+            "defaults": {
+              "color": {
+                "mode": "fixed",
+                "fixedColor": "text"
+              },
+              "custom": {
+                "align": "left",
+                "cellOptions": {
+                  "type": "auto"
+                },
+                "filterable": false,
+                "inspect": false
+              },
+              "mappings": [],
+              "noValue": "No vGPU instances reported",
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "text",
+                    "value": null
+                  }
+                ]
+              }
+            },
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Type"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 160
+                  },
+                  {
+                    "id": "custom.cellOptions",
+                    "value": {
+                      "type": "json-view"
+                    }
+                  },
+                  {
+                    "id": "noValue",
+                    "value": "n/a"
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "VM ID"
+                },
+                "properties": [
+                  {
+                    "id": "custom.inspect",
+                    "value": true
+                  },
+                  {
+                    "id": "custom.cellOptions",
+                    "value": {
+                      "type": "json-view"
+                    }
+                  },
+                  {
+                    "id": "noValue",
+                    "value": "n/a"
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "vGPU UUID"
+                },
+                "properties": [
+                  {
+                    "id": "custom.inspect",
+                    "value": true
+                  },
+                  {
+                    "id": "custom.cellOptions",
+                    "value": {
+                      "type": "json-view"
+                    }
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "GPU Util"
+                },
+                "properties": [
+                  {
+                    "id": "unit",
+                    "value": "percentunit"
+                  },
+                  {
+                    "id": "decimals",
+                    "value": 0
+                  },
+                  {
+                    "id": "custom.width",
+                    "value": 85
+                  },
+                  {
+                    "id": "mappings",
+                    "value": [
+                      {
+                        "type": "value",
+                        "options": {
+                          "-1": {
+                            "text": "n/a",
+                            "color": "#6E7B8B",
+                            "index": 99
+                          }
+                        }
+                      },
+                      {
+                        "type": "special",
+                        "options": {
+                          "match": "null",
+                          "result": {
+                            "text": "n/a",
+                            "color": "#6E7B8B",
+                            "index": 100
+                          }
+                        }
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Memory"
+                },
+                "properties": [
+                  {
+                    "id": "unit",
+                    "value": "bytes"
+                  },
+                  {
+                    "id": "custom.width",
+                    "value": 95
+                  },
+                  {
+                    "id": "mappings",
+                    "value": [
+                      {
+                        "type": "value",
+                        "options": {
+                          "-1": {
+                            "text": "n/a",
+                            "color": "#6E7B8B",
+                            "index": 99
+                          }
+                        }
+                      },
+                      {
+                        "type": "special",
+                        "options": {
+                          "match": "null",
+                          "result": {
+                            "text": "n/a",
+                            "color": "#6E7B8B",
+                            "index": 100
+                          }
+                        }
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "VRAM %"
+                },
+                "properties": [
+                  {
+                    "id": "unit",
+                    "value": "percentunit"
+                  },
+                  {
+                    "id": "min",
+                    "value": 0
+                  },
+                  {
+                    "id": "max",
+                    "value": 1
+                  },
+                  {
+                    "id": "custom.width",
+                    "value": 120
+                  },
+                  {
+                    "id": "custom.cellOptions",
+                    "value": {
+                      "type": "gauge",
+                      "mode": "gradient"
+                    }
+                  },
+                  {
+                    "id": "color",
+                    "value": {
+                      "mode": "fixed",
+                      "fixedColor": "purple"
+                    }
+                  },
+                  {
+                    "id": "mappings",
+                    "value": [
+                      {
+                        "type": "value",
+                        "options": {
+                          "-1": {
+                            "text": "n/a",
+                            "color": "#6E7B8B",
+                            "index": 99
+                          }
+                        }
+                      },
+                      {
+                        "type": "special",
+                        "options": {
+                          "match": "null",
+                          "result": {
+                            "text": "n/a",
+                            "color": "#6E7B8B",
+                            "index": 100
+                          }
+                        }
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "License"
+                },
+                "properties": [
+                  {
+                    "id": "custom.width",
+                    "value": 100
+                  },
+                  {
+                    "id": "custom.cellOptions",
+                    "value": {
+                      "mode": "basic",
+                      "type": "color-background"
+                    }
+                  },
+                  {
+                    "id": "mappings",
+                    "value": [
+                      {
+                        "type": "value",
+                        "options": {
+                          "1": {
+                            "text": "Licensed",
+                            "color": "#56A64B",
+                            "index": 0
+                          },
+                          "0": {
+                            "text": "Unlicensed",
+                            "color": "#E02F44",
+                            "index": 1
+                          },
+                          "-1": {
+                            "text": "n/a",
+                            "color": "#6E7B8B",
+                            "index": 99
+                          }
+                        }
+                      },
+                      {
+                        "type": "special",
+                        "options": {
+                          "match": "null",
+                          "result": {
+                            "text": "n/a",
+                            "color": "#6E7B8B",
+                            "index": 100
+                          }
+                        }
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          "gridPos": {
+            "h": 7,
+            "w": 24,
+            "x": 0,
+            "y": 40
+          },
+          "id": 74,
+          "options": {
+            "cellHeight": "sm",
+            "footer": {
+              "countRows": false,
+              "fields": "",
+              "reducer": [
+                "sum"
+              ],
+              "show": false
+            },
+            "showHeader": true,
+            "sortBy": [
+              {
+                "displayName": "Memory",
+                "desc": true
+              }
+            ]
+          },
+          "pluginVersion": "11.2.0",
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "editorMode": "code",
+              "expr": "((max by (uuid, vgpu_uuid) (nvidia_smi_vgpu_memory_used_bytes{uuid=\"$gpu\", instance=\"$node\", job=\"$job\"}) or max by (uuid, vgpu_uuid) (nvidia_smi_vgpu_info{uuid=\"$gpu\", instance=\"$node\", job=\"$job\"}) * 0 - 1) * on(uuid, vgpu_uuid) group_left(vm_id, type) max by (uuid, vgpu_uuid, vm_id, type) (nvidia_smi_vgpu_info{uuid=\"$gpu\", instance=\"$node\", job=\"$job\"}))",
+              "format": "table",
+              "instant": true,
+              "legendFormat": "",
+              "range": false,
+              "refId": "A"
+            },
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "editorMode": "code",
+              "expr": "(((max by (uuid, vgpu_uuid) (nvidia_smi_vgpu_memory_used_bytes{uuid=\"$gpu\", instance=\"$node\", job=\"$job\"}) / (max by (uuid, vgpu_uuid) (nvidia_smi_vgpu_memory_total_bytes{uuid=\"$gpu\", instance=\"$node\", job=\"$job\"}) > 0)) or max by (uuid, vgpu_uuid) (nvidia_smi_vgpu_info{uuid=\"$gpu\", instance=\"$node\", job=\"$job\"}) * 0 - 1) * on(uuid, vgpu_uuid) group_left(vm_id, type) max by (uuid, vgpu_uuid, vm_id, type) (nvidia_smi_vgpu_info{uuid=\"$gpu\", instance=\"$node\", job=\"$job\"}))",
+              "format": "table",
+              "instant": true,
+              "legendFormat": "",
+              "range": false,
+              "refId": "B"
+            },
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "editorMode": "code",
+              "expr": "((max by (uuid, vgpu_uuid) (nvidia_smi_vgpu_utilization_gpu_ratio{uuid=\"$gpu\", instance=\"$node\", job=\"$job\"}) or max by (uuid, vgpu_uuid) (nvidia_smi_vgpu_info{uuid=\"$gpu\", instance=\"$node\", job=\"$job\"}) * 0 - 1) * on(uuid, vgpu_uuid) group_left(vm_id, type) max by (uuid, vgpu_uuid, vm_id, type) (nvidia_smi_vgpu_info{uuid=\"$gpu\", instance=\"$node\", job=\"$job\"}))",
+              "format": "table",
+              "instant": true,
+              "legendFormat": "",
+              "range": false,
+              "refId": "C"
+            },
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "editorMode": "code",
+              "expr": "((max by (uuid, vgpu_uuid) (nvidia_smi_vgpu_licensed{uuid=\"$gpu\", instance=\"$node\", job=\"$job\"}) or max by (uuid, vgpu_uuid) (nvidia_smi_vgpu_info{uuid=\"$gpu\", instance=\"$node\", job=\"$job\"}) * 0 - 1) * on(uuid, vgpu_uuid) group_left(vm_id, type) max by (uuid, vgpu_uuid, vm_id, type) (nvidia_smi_vgpu_info{uuid=\"$gpu\", instance=\"$node\", job=\"$job\"}))",
+              "format": "table",
+              "instant": true,
+              "legendFormat": "",
+              "range": false,
+              "refId": "D"
+            }
+          ],
+          "title": "vGPU Instances",
+          "transformations": [
+            {
+              "id": "merge",
+              "options": {}
+            },
+            {
+              "id": "filterFieldsByName",
+              "options": {
+                "include": {
+                  "pattern": "^(type|vm_id|vgpu_uuid|Value #.+)$"
+                }
+              }
+            },
+            {
+              "id": "organize",
+              "options": {
+                "excludeByName": {},
+                "indexByName": {
+                  "type": 0,
+                  "vm_id": 1,
+                  "vgpu_uuid": 2,
+                  "Value #C": 3,
+                  "Value #A": 4,
+                  "Value #B": 5,
+                  "Value #D": 6
+                },
+                "renameByName": {
+                  "type": "Type",
+                  "vm_id": "VM ID",
+                  "vgpu_uuid": "vGPU UUID",
+                  "Value #C": "GPU Util",
+                  "Value #A": "Memory",
+                  "Value #B": "VRAM %",
+                  "Value #D": "License"
+                }
+              }
+            }
+          ],
+          "type": "table"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Per-vGPU GPU compute utilization on the selected GPU. Served only by the nvml and demo backends on Linux hypervisor hosts, absent under the exec backend and on Windows.",
+          "fieldConfig": {
+            "defaults": {
+              "color": {
+                "mode": "palette-classic"
+              },
+              "custom": {
+                "axisBorderShow": false,
+                "axisCenteredZero": false,
+                "axisColorMode": "text",
+                "axisLabel": "",
+                "axisPlacement": "auto",
+                "barAlignment": 0,
+                "barWidthFactor": 0.6,
+                "drawStyle": "line",
+                "fillOpacity": 10,
+                "gradientMode": "none",
+                "hideFrom": {
+                  "legend": false,
+                  "tooltip": false,
+                  "viz": false
+                },
+                "insertNulls": false,
+                "lineInterpolation": "linear",
+                "lineWidth": 1,
+                "pointSize": 5,
+                "scaleDistribution": {
+                  "type": "linear"
+                },
+                "showPoints": "never",
+                "spanNulls": false,
+                "stacking": {
+                  "group": "A",
+                  "mode": "none"
+                },
+                "thresholdsStyle": {
+                  "mode": "off"
+                }
+              },
+              "mappings": [],
+              "max": 1,
+              "min": 0,
+              "noValue": "No vGPU utilization data",
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "yellow",
+                    "value": null
+                  }
+                ]
+              },
+              "unit": "percentunit"
+            },
+            "overrides": []
+          },
+          "gridPos": {
+            "h": 6,
+            "w": 12,
+            "x": 0,
+            "y": 47
+          },
+          "id": 75,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "none"
+            }
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "editorMode": "code",
+              "expr": "(nvidia_smi_vgpu_utilization_gpu_ratio{uuid=\"$gpu\", instance=\"$node\", job=\"$job\"}) * on(uuid, vgpu_uuid) group_left(vm_id, type) max by (uuid, vgpu_uuid, vm_id, type) (nvidia_smi_vgpu_info{uuid=\"$gpu\", instance=\"$node\", job=\"$job\"})",
+              "instant": false,
+              "legendFormat": "{{vm_id}} ({{type}})",
+              "range": true,
+              "refId": "A"
+            }
+          ],
+          "title": "vGPU GPU Utilization %",
+          "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "description": "Per-vGPU framebuffer usage as a share of each vGPU profile's total framebuffer on the selected GPU. Served only by the nvml and demo backends on Linux hypervisor hosts, absent under the exec backend and on Windows.",
+          "fieldConfig": {
+            "defaults": {
+              "color": {
+                "mode": "palette-classic"
+              },
+              "custom": {
+                "axisBorderShow": false,
+                "axisCenteredZero": false,
+                "axisColorMode": "text",
+                "axisLabel": "",
+                "axisPlacement": "auto",
+                "barAlignment": 0,
+                "barWidthFactor": 0.6,
+                "drawStyle": "line",
+                "fillOpacity": 10,
+                "gradientMode": "none",
+                "hideFrom": {
+                  "legend": false,
+                  "tooltip": false,
+                  "viz": false
+                },
+                "insertNulls": false,
+                "lineInterpolation": "linear",
+                "lineWidth": 1,
+                "pointSize": 5,
+                "scaleDistribution": {
+                  "type": "linear"
+                },
+                "showPoints": "never",
+                "spanNulls": false,
+                "stacking": {
+                  "group": "A",
+                  "mode": "none"
+                },
+                "thresholdsStyle": {
+                  "mode": "off"
+                }
+              },
+              "mappings": [],
+              "max": 1,
+              "min": 0,
+              "noValue": "No vGPU memory data",
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "yellow",
+                    "value": null
+                  }
+                ]
+              },
+              "unit": "percentunit"
+            },
+            "overrides": []
+          },
+          "gridPos": {
+            "h": 6,
+            "w": 12,
+            "x": 12,
+            "y": 47
+          },
+          "id": 76,
+          "options": {
+            "legend": {
+              "calcs": [],
+              "displayMode": "list",
+              "placement": "bottom",
+              "showLegend": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "none"
+            }
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${datasource}"
+              },
+              "editorMode": "code",
+              "expr": "(nvidia_smi_vgpu_memory_used_bytes{uuid=\"$gpu\", instance=\"$node\", job=\"$job\"} / (nvidia_smi_vgpu_memory_total_bytes{uuid=\"$gpu\", instance=\"$node\", job=\"$job\"} > 0)) * on(uuid, vgpu_uuid) group_left(vm_id, type) max by (uuid, vgpu_uuid, vm_id, type) (nvidia_smi_vgpu_info{uuid=\"$gpu\", instance=\"$node\", job=\"$job\"})",
+              "instant": false,
+              "legendFormat": "{{vm_id}} ({{type}})",
+              "range": true,
+              "refId": "A"
+            }
+          ],
+          "title": "vGPU Framebuffer Used %",
+          "type": "timeseries"
+        }
+      ],
+      "title": "vGPU Host (NVML mode only)",
+      "type": "row"
     }
   ],
   "refresh": "10s",
