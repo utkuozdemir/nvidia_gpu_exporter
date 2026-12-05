@@ -12,7 +12,8 @@ surface difference, not a different-simulated-hardware artifact:
 - **machine "datacenter"** (`machines/datacenter.yaml`): an eight-GPU H200 node,
   the shape an HGX box ships in, with MIG topologies on two cards (one GPU
   instance deliberately hosting two compute instances, the live probe for
-  dashboard join cardinality) and an XID error history. The eight cards are
+  dashboard join cardinality), a vGPU host placement on GPU 7, and an XID error
+  history. The eight cards are
   deliberately doing eight different things, from a pegged training rank to one
   that is broken and being drained, because this is the machine the README's dashboard
   images are taken from and a node where every card reads alike shows nothing.
