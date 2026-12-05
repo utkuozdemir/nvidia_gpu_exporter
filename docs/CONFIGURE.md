@@ -7,6 +7,7 @@ The exporter is configured with command line flags only. This page lists them an
 - [Native NVML backend](#native-nvml-backend)
 - [Per-process GPU metrics](#per-process-gpu-metrics)
   - [Workload attribution](#workload-attribution)
+- [Slurm job attribution](#slurm-job-attribution)
 - [Background collection](#background-collection)
 - [Collection timeout](#collection-timeout)
 - [Scrape concurrency](#scrape-concurrency)
@@ -137,6 +138,14 @@ Flags:
                                  --collect.graphics-apps, and Linux or the demo
                                  backend). Opt-in because it changes the label
                                  set of the per-process series.
+      --collect.slurm-jobs-dir=""  
+                                 Directory containing per-job Slurm GPU
+                                 allocation files (<job_id>.job) written by
+                                 Slurm prolog/epilog scripts. Enables the
+                                 nvidia_smi_slurm_job_info metric when set
+                                 (requires Linux or --collect.backend=demo,
+                                 and cannot be combined with a custom
+                                 --nvidia-smi-command).
       --[no-]collect.pcie-throughput  
                                  Also export the PCIe TX/RX throughput per
                                  GPU on GPUs without whole-GPU GPM (requires
@@ -207,6 +216,7 @@ What each backend supports (`demo` serves synthetic data, see [Demo mode](#demo-
 | Graphics per-process metrics (`--collect.graphics-apps`) | yes | yes | yes |
 | Per-process MIG attribution (`--collect.compute-apps-mig`) | yes | yes | yes |
 | Per-process workload identity (`--collect.compute-apps-identity`) | Linux | Linux | yes |
+| Slurm job attribution (`--collect.slurm-jobs-dir`) | Linux | Linux (whole-GPU) | yes |
 | Per-fan speeds and RPM (`fan_speed_current_ratio`, `fan_speed_target_ratio`, `fan_speed_rpm`) | yes | no | yes |
 | BAR1 aperture memory (`bar1_memory_*_bytes`) | yes | no | yes |
 | Thermal thresholds (`temperature_threshold_*_celsius`) and power source (`power_source`) | yes | no | yes |
@@ -285,6 +295,12 @@ docker run -d --name nvidia_gpu_exporter --restart unless-stopped \
 It cannot be combined with a non-default `--nvidia-smi-command`. For Kubernetes (`hostPID: true`), see the [Helm chart README](../charts/nvidia-gpu-exporter/README.md#workload-attribution). For label details and Kubernetes PromQL joins, see [METRICS.md](METRICS.md#workload-attribution-and-kubernetes-joins).
 
 On MIG-enabled GPUs, processes are attributed to the parent GPU's UUID by default. Add `--collect.compute-apps-mig` to attach `gpu_instance_id` and `compute_instance_id` labels (`nvml`, `exec` and `demo`). Per-process utilization (`*_app_*_utilization_ratio`) is omitted on MIG-enabled GPUs (synthesized in `demo` mode).
+
+## Slurm job attribution
+
+On Linux HPC nodes running Slurm, `--collect.slurm-jobs-dir` reads per-job GPU allocation files written by Slurm Prolog and Epilog hooks and exports `nvidia_smi_slurm_job_info`.
+
+It requires Linux (or `--collect.backend=demo` on any OS) and cannot be combined with a custom `--nvidia-smi-command`. See [SLURM.md](SLURM.md) for the hook scripts, `slurm.conf` setup, Docker SELinux mount options, and PromQL join queries.
 
 ## Background collection
 

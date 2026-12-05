@@ -42,6 +42,7 @@ import (
 	"github.com/utkuozdemir/nvidia_gpu_exporter/internal/fakesmi"
 	"github.com/utkuozdemir/nvidia_gpu_exporter/internal/nvidiasmi"
 	"github.com/utkuozdemir/nvidia_gpu_exporter/internal/nvmlnative"
+	"github.com/utkuozdemir/nvidia_gpu_exporter/internal/slurm"
 )
 
 const appName = "nvidia_gpu_exporter"
@@ -184,6 +185,12 @@ func Run(ctx context.Context, args []string, opts Options) error {
 				"--collect.graphics-apps, and Linux or the demo backend). Opt-in because "+
 				"it changes the label set of the per-process series.").
 			Default("false").Bool()
+		collectSlurmJobsDir = app.Flag("collect.slurm-jobs-dir",
+			"Directory containing per-job Slurm GPU allocation files (<job_id>.job) "+
+				"written by Slurm prolog/epilog scripts. Enables the nvidia_smi_slurm_job_info "+
+				"metric when set (requires Linux or --collect.backend=demo, and cannot be "+
+				"combined with a custom --nvidia-smi-command).").
+			Default("").String()
 		collectPcieThroughput = app.Flag("collect.pcie-throughput",
 			"Also export the PCIe TX/RX throughput per GPU on GPUs without whole-GPU GPM "+
 				"(requires --collect.backend=nvml, the demo backend and Hopper or newer "+
@@ -236,6 +243,7 @@ func Run(ctx context.Context, args []string, opts Options) error {
 		graphicsApps:        *collectGraphicsApps,
 		computeAppsMIG:      *collectComputeAppsMIG,
 		computeAppsIdentity: *collectComputeAppsIdentity,
+		slurmJobsDir:        *collectSlurmJobsDir,
 		demoConfig:          *demoConfig,
 		goos:                runtime.GOOS,
 	}
@@ -265,6 +273,7 @@ func Run(ctx context.Context, args []string, opts Options) error {
 		graphicsApps:        *collectGraphicsApps,
 		computeAppsMIG:      *collectComputeAppsMIG,
 		computeAppsIdentity: *collectComputeAppsIdentity,
+		slurmJobsDir:        *collectSlurmJobsDir,
 		pcieThroughput:      *collectPcieThroughput,
 		demoConfig:          *demoConfig,
 		onFatal:             onFatal,
@@ -364,6 +373,7 @@ type backendFlagSet struct {
 	graphicsApps        bool
 	computeAppsMIG      bool
 	computeAppsIdentity bool
+	slurmJobsDir        string
 	demoConfig          string
 	goos                string
 }
@@ -410,6 +420,16 @@ func validateBackendFlags(flags backendFlagSet) error {
 
 		if flags.goos != "linux" && flags.backend != backendDemo {
 			return errors.New("--collect.compute-apps-identity requires Linux or --collect.backend=demo")
+		}
+	}
+
+	if flags.slurmJobsDir != "" {
+		if flags.nvidiaSmiCommand != nvidiasmi.DefaultCommand {
+			return errors.New("--collect.slurm-jobs-dir cannot be combined with --nvidia-smi-command")
+		}
+
+		if flags.goos != "linux" && flags.backend != backendDemo {
+			return errors.New("--collect.slurm-jobs-dir requires Linux or --collect.backend=demo")
 		}
 	}
 
@@ -559,6 +579,7 @@ type collectConfig struct {
 	graphicsApps        bool
 	computeAppsMIG      bool
 	computeAppsIdentity bool
+	slurmJobsDir        string
 	pcieThroughput      bool
 	demoConfig          string
 	onFatal             func(error)
@@ -586,6 +607,10 @@ func setupExporter(
 
 	if cfg.computeAppsIdentity && cfg.backend != backendDemo {
 		query = wrapWithProcessIdentity(os.DirFS("/proc"), query)
+	}
+
+	if cfg.slurmJobsDir != "" {
+		query = wrapWithSlurmJobs(slurm.NewReader(cfg.slurmJobsDir, logger), query)
 	}
 
 	src, peeker := newCollectionSource(ctx, eg, cfg, query, logger)
@@ -663,6 +688,7 @@ func buildFeatures(cfg collectConfig) exporter.Features {
 		// the sysfs runtime PM counters and the host vGPU driver calls
 		PCIeRuntimePM: linuxOnly,
 		VGPU:          linuxOnly,
+		SlurmJobs:     cfg.slurmJobsDir != "",
 	}
 }
 
@@ -1064,6 +1090,22 @@ func enrichAppsIdentity(
 
 		apps[idx].ContainerID = id.containerID
 		apps[idx].SystemdUnit = id.systemdUnit
+	}
+}
+
+// wrapWithSlurmJobs reads active Slurm job allocation files from the configured
+// directory and attaches resolved entries to Extras.SlurmJobs in the same
+// collection cycle as the GPU table so live and cached snapshots stay aligned.
+func wrapWithSlurmJobs(reader *slurm.Reader, inner collect.QueryFunc) collect.QueryFunc {
+	return func(ctx context.Context) (collect.Reading, int, error) {
+		reading, code, err := inner(ctx)
+		if err != nil {
+			return reading, code, err
+		}
+
+		reading.Extras.SlurmJobs = reader.Read(ctx, reading.Table, reading.Extras.MIG)
+
+		return reading, code, nil
 	}
 }
 

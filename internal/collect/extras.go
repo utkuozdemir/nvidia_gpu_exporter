@@ -66,6 +66,9 @@ type Extras struct {
 	VGPUInstances []VGPUInstance
 	// VGPUCapacity holds active vGPU counts per hypervisor host GPU.
 	VGPUCapacity []VGPUCapacity
+	// SlurmJobs holds active Slurm job allocations resolved from the
+	// directory passed to --collect.slurm-jobs-dir.
+	SlurmJobs []SlurmJob
 }
 
 // VGPUInstance represents one active vGPU on a hypervisor host GPU.
@@ -196,6 +199,18 @@ type PCIeRuntimePM struct {
 	UUID             string
 	SuspendedSeconds *float64
 	ActiveSeconds    *float64
+}
+
+// SlurmJob is one active Slurm job allocation on a GPU or MIG device.
+// GPUInstanceID and ComputeInstanceID are empty for whole-GPU allocations
+// and populated for MIG allocations.
+type SlurmJob struct {
+	UUID              string
+	GPUInstanceID     string
+	ComputeInstanceID string
+	JobID             string
+	JobUser           string
+	JobPartition      string
 }
 
 // PCIeReplayCounter is one GPU's cumulative PCIe replay and replay-rollover

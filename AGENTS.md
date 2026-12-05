@@ -102,6 +102,7 @@ These driver quirks are easy to reintroduce without real datacenter and SoC hard
 - `internal/exporter`: turns a snapshot into Prometheus metrics.
   Conditionally-described families follow one precedent: a disabled feature contributes no descriptors at all, so `Describe` and `Collect` stay consistent.
 - `internal/nvidiasmi`: the exec backend: command splitting, field resolution, CSV parsing, value transformation, per-process queries.
+- `internal/slurm`: reads per-job allocation files written by Slurm Prolog and Epilog hooks and matches their GPU and MIG UUIDs against the detected GPUs and MIG devices.
 - `internal/nvmlnative`: the nvml backend, guarded by `(linux && cgo) || windows` build tags with an unavailable stub for every other target.
   Holds the field catalog, the MIG and XID paths, the drift tests, and `internal/nvmlnative/nvml`, which compartmentalizes the OS-specific driver binding (`go-nvml` on Linux, `nvml.dll` on Windows).
 - `internal/demo`: the demo backend's configuration and its synthesizers for the NVML-only families.

@@ -106,6 +106,7 @@ RUN --mount=type=cache,target=/root/.cache/go-build,id=nvidia_gpu_exporter/go-bu
     go mod tidy --diff
 
 FROM base AS unit-tests
+COPY install/slurm ./install/slurm
 RUN --mount=type=cache,target=/root/.cache/go-build,id=nvidia_gpu_exporter/go-build \
     --mount=type=cache,target=/go/pkg,id=nvidia_gpu_exporter/go-pkg \
     go test -race -coverpkg=./... -coverprofile=/tmp/coverage.out -covermode=atomic -timeout 20m ./...

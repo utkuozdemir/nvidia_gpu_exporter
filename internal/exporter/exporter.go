@@ -41,8 +41,12 @@ var NVMLReturnCodeMetric = ExitCodeMetric{
 	Help: "NVML return code of the most recent collection (0 = success)",
 }
 
-// uuidLabel is the GPU identity label every per-GPU metric carries.
-const uuidLabel = "uuid"
+// GPU and MIG identity labels shared across metric descriptors.
+const (
+	uuidLabel              = "uuid"
+	gpuInstanceIDLabel     = "gpu_instance_id"
+	computeInstanceIDLabel = "compute_instance_id"
+)
 
 // computeAppLabels is the base label set on the per-process metrics.
 var computeAppLabels = []string{uuidLabel, "pid", "process_name"}
@@ -52,7 +56,7 @@ var computeAppLabels = []string{uuidLabel, "pid", "process_name"}
 func appLabelNames(migLabels, identityLabels bool) []string {
 	labels := slices.Clone(computeAppLabels)
 	if migLabels {
-		labels = append(labels, "gpu_instance_id", "compute_instance_id")
+		labels = append(labels, gpuInstanceIDLabel, computeInstanceIDLabel)
 	}
 
 	if identityLabels {
@@ -154,6 +158,9 @@ type Features struct {
 	// VGPU enables the hypervisor-host vGPU instance and capacity families
 	// (nvml backend).
 	VGPU bool
+	// SlurmJobs enables the per-job Slurm allocation info gauge
+	// (--collect.slurm-jobs-dir).
+	SlurmJobs bool
 }
 
 // XIDSource serves the cumulative XID error counts and watcher status. It is
@@ -205,6 +212,7 @@ type GPUExporter struct {
 	powerMizerDesc        *prometheus.Desc
 	pcieRuntimePMDescs    *pcieRuntimePMDescs
 	vgpuDescs             *vgpuDescs
+	slurmJobInfoDesc      *prometheus.Desc
 	appMIGLabels          bool
 	appIdentityLabels     bool
 	xids                  XIDSource
@@ -442,6 +450,19 @@ func addHardwareExtrasDescs(exp *GPUExporter, prefix string, features Features) 
 	exp.powerMizerDesc = newPowerMizerModeDesc(prefix, features.PowerMizerMode)
 	exp.pcieRuntimePMDescs = newPCIeRuntimePMDescs(prefix, features.PCIeRuntimePM)
 	exp.vgpuDescs = newVGPUDescs(prefix, features.VGPU)
+	exp.slurmJobInfoDesc = newSlurmJobInfoDesc(prefix, features.SlurmJobs)
+}
+
+func newSlurmJobInfoDesc(prefix string, enabled bool) *prometheus.Desc {
+	if !enabled {
+		return nil
+	}
+
+	return prometheus.NewDesc(
+		prometheus.BuildFQName(prefix, "", "slurm_job_info"),
+		"A metric with a constant '1' value linking an active Slurm job to the GPU or MIG device allocated to it.",
+		[]string{uuidLabel, gpuInstanceIDLabel, computeInstanceIDLabel, "job_id", "job_user", "job_partition"},
+		nil)
 }
 
 // addXIDDescs builds the XID error counter descriptors, left nil when the
@@ -467,12 +488,12 @@ func addXIDDescs(exp *GPUExporter, prefix string, enabled bool) {
 		prometheus.BuildFQName(prefix, "", "mig_xid_errors_total"),
 		"Number of MIG-attributed XID errors observed since the exporter started. "+
 			"A series appears when its first MIG-scoped event arrives.",
-		[]string{uuidLabel, "gpu_instance_id", "compute_instance_id", "xid"},
+		[]string{uuidLabel, gpuInstanceIDLabel, computeInstanceIDLabel, "xid"},
 		nil)
 	exp.migXIDTimestampDesc = prometheus.NewDesc(
 		prometheus.BuildFQName(prefix, "", "mig_xid_last_timestamp_seconds"),
 		"Unix timestamp of the most recently observed MIG-attributed XID error, as received by the exporter.",
-		[]string{uuidLabel, "gpu_instance_id", "compute_instance_id", "xid"},
+		[]string{uuidLabel, gpuInstanceIDLabel, computeInstanceIDLabel, "xid"},
 		nil)
 	exp.xidWatcherDesc = prometheus.NewDesc(
 		prometheus.BuildFQName(prefix, "", "xid_watcher_enabled"),
@@ -686,7 +707,7 @@ func newMIGDescs(prefix string, enabled bool) *migDescs {
 		return nil
 	}
 
-	instanceLabels := []string{uuidLabel, "gpu_instance_id"}
+	instanceLabels := []string{uuidLabel, gpuInstanceIDLabel}
 
 	memDesc := func(kind string) *prometheus.Desc {
 		return prometheus.NewDesc(
@@ -713,7 +734,7 @@ func newMIGDescs(prefix string, enabled bool) *migDescs {
 			"A metric with a constant '1' value labeled by the identity of a MIG device: "+
 				"the parent GPU's uuid, the MIG device's own uuid, its GPU instance and "+
 				"compute instance ids, and its profile.",
-			[]string{uuidLabel, "mig_uuid", "gpu_instance_id", "compute_instance_id", "profile"},
+			[]string{uuidLabel, "mig_uuid", gpuInstanceIDLabel, computeInstanceIDLabel, "profile"},
 			nil),
 		memTotal:    memDesc("total"),
 		memUsed:     memDesc("used"),
@@ -911,6 +932,7 @@ func (e *GPUExporter) describeExtras(descCh chan<- *prometheus.Desc) {
 		e.powerSourceDesc,
 		e.virtModeDesc,
 		e.powerMizerDesc,
+		e.slurmJobInfoDesc,
 		e.xidCountDesc, e.xidTimestampDesc,
 		e.migXIDCountDesc, e.migXIDTimestampDesc,
 		e.xidWatcherDesc,
@@ -1052,6 +1074,14 @@ func (e *GPUExporter) renderExtras(metricCh chan<- prometheus.Metric, snapshot c
 	e.renderHardwareExtras(metricCh, snapshot.Extras)
 	e.renderExtendedExtras(metricCh, snapshot.Extras)
 	e.renderVGPUExtras(metricCh, snapshot.Extras)
+
+	if e.slurmJobInfoDesc != nil {
+		for _, job := range snapshot.Extras.SlurmJobs {
+			e.sendLabeledGauge(metricCh, e.slurmJobInfoDesc, 1,
+				job.UUID, job.GPUInstanceID, job.ComputeInstanceID,
+				job.JobID, job.JobUser, job.JobPartition)
+		}
+	}
 }
 
 func (e *GPUExporter) renderHardwareExtras(metricCh chan<- prometheus.Metric, extras collect.Extras) {
@@ -1542,6 +1572,8 @@ var fixedMetricNames = []string{
 	"xid_errors_total", "xid_last_timestamp_seconds",
 	"mig_xid_errors_total", "mig_xid_last_timestamp_seconds",
 	"xid_watcher_enabled",
+	// Slurm
+	"slurm_job_info",
 }
 
 // reservedMetricNames returns the fully-qualified names no query field may

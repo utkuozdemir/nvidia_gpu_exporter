@@ -116,6 +116,22 @@ archives:
           group: root
           mode: 0644
           mtime: "{{ .CommitDate }}"
+      - src: install/slurm/prolog.sh
+        dst: slurm
+        strip_parent: true
+        info:
+          owner: root
+          group: root
+          mode: 0755
+          mtime: "{{ .CommitDate }}"
+      - src: install/slurm/epilog.sh
+        dst: slurm
+        strip_parent: true
+        info:
+          owner: root
+          group: root
+          mode: 0755
+          mtime: "{{ .CommitDate }}"
 
   - id: nvidia_gpu_exporter-static-archive
     name_template: >-
@@ -135,6 +151,22 @@ archives:
           owner: root
           group: root
           mode: 0644
+          mtime: "{{ .CommitDate }}"
+      - src: install/slurm/prolog.sh
+        dst: slurm
+        strip_parent: true
+        info:
+          owner: root
+          group: root
+          mode: 0755
+          mtime: "{{ .CommitDate }}"
+      - src: install/slurm/epilog.sh
+        dst: slurm
+        strip_parent: true
+        info:
+          owner: root
+          group: root
+          mode: 0755
           mtime: "{{ .CommitDate }}"
 
 nfpms:
@@ -182,6 +214,20 @@ nfpms:
           owner: root
           group: root
           mode: 0644
+          mtime: "{{ .CommitDate }}"
+      - src: ./install/slurm/prolog.sh
+        dst: /usr/share/nvidia-gpu-exporter/slurm/prolog.sh
+        file_info:
+          owner: root
+          group: root
+          mode: 0755
+          mtime: "{{ .CommitDate }}"
+      - src: ./install/slurm/epilog.sh
+        dst: /usr/share/nvidia-gpu-exporter/slurm/epilog.sh
+        file_info:
+          owner: root
+          group: root
+          mode: 0755
           mtime: "{{ .CommitDate }}"
     scripts:
       preinstall: install/scripts/pre-install.sh
