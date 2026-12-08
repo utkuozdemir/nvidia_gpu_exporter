@@ -153,6 +153,16 @@ services:
 
 If your Compose version does not support device reservations, set `runtime: nvidia` on the service and add `NVIDIA_VISIBLE_DEVICES=all` to `environment`.
 
+To configure a Docker healthcheck in the distroless image, add `--healthcheck` along with any custom `--web.listen-address`, `--web.network`, or `--web.config.file` flags (keep Docker's `timeout` above `--healthcheck.timeout`, default `5s`, and pass `--healthcheck.insecure-skip-verify` when `--web.config.file` enables TLS since the `nossl` image carries no root CA bundle). See [CONFIGURE.md](CONFIGURE.md#container-health-probe) for TLS details, and note that `basic_auth_users` and mandatory client certificates are not supported by the probe:
+
+```yaml
+    healthcheck:
+      test: ["CMD", "/usr/bin/nvidia_gpu_exporter", "--healthcheck"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+```
+
 > [!IMPORTANT]
 > The `NVIDIA_*` environment variables configure the NVIDIA runtime, they do not select it. Without `--gpus`, a device reservation or `runtime: nvidia`, the container runs on the default runtime without GPU access and exits at startup because `libnvidia-ml.so.1` is not injected (or stays up and reports `nvidia_smi_last_collect_success 0` when running with `--collect.backend=exec`).
 

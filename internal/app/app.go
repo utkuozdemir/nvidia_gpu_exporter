@@ -92,8 +92,9 @@ type Options struct {
 }
 
 // Run wires up the exporter from the given command-line arguments and serves
-// metrics until ctx is cancelled, or writes one scrape to stdout and returns
-// when --scrape.stdout is set.
+// metrics until ctx is cancelled, writes one scrape to stdout and returns when
+// --scrape.stdout is set, or probes /-/healthy and returns when --healthcheck is
+// set.
 //
 //nolint:funlen,cyclop,maintidx
 func Run(ctx context.Context, args []string, opts Options) error {
@@ -224,6 +225,20 @@ func Run(ctx context.Context, args []string, opts Options) error {
 				"must be 0. On the nvml backend, XID events are not collected. On the "+
 				"nvml and demo backends, GPM metrics (which need two samples) are absent.").
 			Default("false").Bool()
+		healthcheck = app.Flag("healthcheck",
+			"Probe /-/healthy on the running exporter's --web.listen-address and exit 0 "+
+				"on HTTP 200 or non-zero otherwise. Uses HTTPS when --web.config.file enables TLS "+
+				"(pass --healthcheck.insecure-skip-verify for self-signed certs or images without "+
+				"root CAs), and ignores unrelated flags.").
+			Default("false").Bool()
+		healthcheckTimeout = app.Flag("healthcheck.timeout",
+			"Maximum duration for the --healthcheck HTTP probe to /-/healthy.").
+			Default(defaultHealthcheckTimeout.String()).Duration()
+		healthcheckInsecureSkipVerify = app.Flag("healthcheck.insecure-skip-verify",
+			"Skip TLS certificate verification during --healthcheck HTTPS probes. "+
+				"Needed for self-signed certificates, certificates without a loopback SAN, "+
+				"or the distroless nossl container image (which carries no root CA bundle).").
+			Default("false").Bool()
 	)
 
 	promSlogConfig := &promslog.Config{}
@@ -241,6 +256,25 @@ func Run(ctx context.Context, args []string, opts Options) error {
 
 	if opts.SetDefaultLogger {
 		slog.SetDefault(logger)
+	}
+
+	if err := validateHealthcheckTimeout(*healthcheckTimeout); err != nil {
+		return err
+	}
+
+	if *healthcheck {
+		if err := validateHealthcheckFlags(*scrapeStdout, webConfig, opts.WindowsService); err != nil {
+			return err
+		}
+
+		return runHealthcheck(
+			ctx,
+			(*webConfig.WebListenAddresses)[0],
+			*webConfig.WebConfigFile,
+			*network,
+			*healthcheckTimeout,
+			*healthcheckInsecureSkipVerify,
+		)
 	}
 
 	if err := validateCollectFlags(*collectInterval, *collectTimeout); err != nil {

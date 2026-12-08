@@ -173,6 +173,22 @@ Flags:
                                  backend, XID events are not collected. On the
                                  nvml and demo backends, GPM metrics (which need
                                  two samples) are absent.
+      --[no-]healthcheck         Probe /-/healthy on the running exporter's
+                                 --web.listen-address and exit 0 on HTTP
+                                 200 or non-zero otherwise. Uses HTTPS
+                                 when --web.config.file enables TLS (pass
+                                 --healthcheck.insecure-skip-verify for
+                                 self-signed certs or images without root CAs),
+                                 and ignores unrelated flags.
+      --healthcheck.timeout=5s   Maximum duration for the --healthcheck HTTP
+                                 probe to /-/healthy.
+      --[no-]healthcheck.insecure-skip-verify  
+                                 Skip TLS certificate verification during
+                                 --healthcheck HTTPS probes. Needed for
+                                 self-signed certificates, certificates without
+                                 a loopback SAN, or the distroless nossl
+                                 container image (which carries no root CA
+                                 bundle).
       --log.level=info           Only log messages with the given severity or
                                  above. One of: [debug, info, warn, error]
       --log.format=logfmt        Output format of log messages. One of: [logfmt,
@@ -350,6 +366,16 @@ The metrics endpoint serves at most `--web.max-requests` concurrent scrapes (def
 In synchronous mode (`--collect.interval=0`), collections only run when `/metrics` is scraped, so `/-/gpu-healthy` answers `503` until the first scrape. Pair it with `--collect.interval` when polling `/-/gpu-healthy` independently of Prometheus scrapes.
 
 Use `/-/gpu-healthy` for external node health checks (such as Kubernetes Node Problem Detector), and never set it as the exporter container's own liveness or readiness probe.
+
+### Container health probe
+
+Because the container image is distroless and ships without `curl`, `wget`, or a shell, pass `--healthcheck` to probe `/-/healthy` from inside the container:
+
+```bash
+nvidia_gpu_exporter --healthcheck
+```
+
+It requests `/-/healthy` on the first address in `--web.listen-address` (mapping empty, `0.0.0.0`, and `::` hosts to loopback using `--web.network`) with `--healthcheck.timeout` (default `5s`), and exits `0` on HTTP `200` or non-zero otherwise. When `--web.config.file` enables TLS, the probe switches to HTTPS and verifies certificates by default, and `--healthcheck.insecure-skip-verify` skips verification for self-signed certificates, certificates without a loopback SAN, or the distroless `nossl` container image (which carries no root CA bundle). It ignores unrelated flags so it can be appended to an existing command line, and does not authenticate against `basic_auth_users` or mandatory client certificates (mTLS).
 
 ## Excluding query fields
 
