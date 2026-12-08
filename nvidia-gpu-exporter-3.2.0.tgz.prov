@@ -1,0 +1,56 @@
+-----BEGIN PGP SIGNED MESSAGE-----
+Hash: SHA512
+
+annotations:
+  artifacthub.io/license: MIT
+  artifacthub.io/links: |
+    - name: Grafana dashboard
+      url: https://grafana.com/grafana/dashboards/14574
+    - name: Grafana dashboard (multi-GPU overview)
+      url: https://grafana.com/grafana/dashboards/25547
+  artifacthub.io/signKey: |
+    fingerprint: 93122B2C53431C2F60964EB7EAC49314A32B9205
+    url: https://utkuozdemir.github.io/nvidia_gpu_exporter/pubkey.asc
+apiVersion: v2
+appVersion: 2.2.0
+description: Prometheus exporter for NVIDIA GPUs.
+home: https://github.com/utkuozdemir/nvidia_gpu_exporter
+icon: https://raw.githubusercontent.com/utkuozdemir/nvidia_gpu_exporter/main/docs/img/nvidia.png
+keywords:
+- - nvidia
+- - gpu
+- - exporter
+- - nvml
+- - nvidia-smi
+- - prometheus
+maintainers:
+- - email: utkuozdemir@gmail.com
+  name: Utku Özdemir
+  url: https://utkuozdemir.org
+name: nvidia-gpu-exporter
+sources:
+- - https://github.com/utkuozdemir/nvidia_gpu_exporter
+type: application
+version: 3.2.0
+
+...
+files:
+  nvidia-gpu-exporter-3.2.0.tgz: sha256:c61fbf9b80e0341eca1185cfea3a878f310cb56e7e703b30de26081c90ec8eec
+
+-----BEGIN PGP SIGNATURE-----
+
+wsG5BAEBCgBtBYJrGDzcCRDqxJMUoyuSBUUUAAAAAAAcACBzYWx0QG5vdGF0aW9u
+cy5vcGVucGdwanMub3JnbQ5Q1JRzaOCBbsCZBcJ6YdAPTqIp7GiJeixeNWE9X34W
+IQSTEissU0McL2CWTrfqxJMUoyuSBQAApUsP/15AFLYNyL2k78HsdnYUym79ue9x
+OV7MDco0YjQvljoiSAUJm9qnEvtTCB1/QzrJnXgoaSsrbXZW2IXtY67jb6Std0dv
+XyFwhkJC6qQbpF9HcjG85f7IF5tdbS0I96UMx3/Q1yHzpLajdnRs09usIlzjjamG
+LvqU+ZI9QSkin9gs9mqplP6jhsdNT9dATa8E0rqeAcrucr1JfwUz4yi3LU+vcrHn
+3Yel3DoZbrfBDoDdeRT8YrS16BPgJF3UsYDncyVJI6/XJXUE9GeRCi//dCj6Ak4K
+VJZxpI90N4Q4lnZ6NOSPFAUSRNulyu53uxmcswCONYEHZhTdL5KxjrpkDXSJx2Tz
+kTuEILv17WeWV3ow5kK5S5PeYLJ3mNMw37347sOXfIqWhlgKQKQzAcSk57406dHt
+MFml7N5Yqp7tgh8FtcrwlKQfA23LF4A4woRorsSFm+tg84N9YpquI+X7V605X7wx
+NfGdS8tRp2UcyvAvqW1QTXqb/ftsjXlHiGLg8g7PCEVbHIXvDg2lK+jFNw6xHMmB
+DD3HMcGTP/9d5pozG1dKom4D2p0UGRBedNf3UFAgL3aTLkJ+35agko0dD9kGMW/0
+WH3sGGHpcF92mGfs3fOGJLDtYXPKMuk5ufUKk5uf9LE7je8Hpkz0OXKfZS/gDwkc
+DyQUpSHlnHi6Dx6F
+-----END PGP SIGNATURE-----
