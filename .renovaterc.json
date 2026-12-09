@@ -56,6 +56,13 @@
         ".github/workflows/**"
       ],
       "groupName": "github actions"
+    },
+    {
+      "matchPackageNames": [
+        "golang",
+        "golang/go"
+      ],
+      "groupName": "go"
     }
   ],
   "customManagers": [

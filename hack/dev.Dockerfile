@@ -19,30 +19,22 @@
 #     entirely and lints nothing at all. Running the checks here is the only way
 #     the code CI sees is the code checked locally.
 #
-# GO_VERSION has no default on purpose: the Taskfile passes the version go.mod
-# declares, so the toolchain cannot drift from the module.
-
-ARG GO_VERSION
+# The check toolchain's base images and tool versions live here so CI and local runs stay in sync.
+# Because golang is pinned by digest, Renovate groups it with go.mod and
+# GOTOOLCHAIN=local inside the image catches any drift.
 # renovate: depName=golangci/golangci-lint datasource=github-releases
 ARG GOLANGCI_LINT_VERSION=2.15.0
 # renovate: depName=mvdan/sh datasource=github-releases
 ARG SHFMT_VERSION=3.15.0
 # renovate: depName=grafana/dashboard-linter datasource=github-releases
 ARG DASHBOARD_LINTER_VERSION=0.5.2
-# renovate: depName=markdownlint-cli datasource=npm
-ARG MARKDOWNLINT_VERSION=0.50.1
-# renovate: depName=node datasource=docker
-ARG NODE_VERSION=26.14.0
-# renovate: depName=koalaman/shellcheck datasource=docker
-ARG SHELLCHECK_VERSION=v0.12.0
 # the single declaration of the goreleaser version: the workflows read it from
 # here rather than carrying their own, so the version that validates the release
 # config is always the version that performs the release
-# renovate: depName=goreleaser/goreleaser datasource=docker
 ARG GORELEASER_VERSION=v2.20.5
 
-FROM koalaman/shellcheck:${SHELLCHECK_VERSION} AS shellcheck-bin
-FROM goreleaser/goreleaser:${GORELEASER_VERSION} AS goreleaser-bin
+FROM koalaman/shellcheck:v0.12.0@sha256:58f379f5dc85dd049c9795f66706745f7cf9c8638f5149f4a5b87c0d42de4149 AS shellcheck-bin
+FROM goreleaser/goreleaser:${GORELEASER_VERSION}@sha256:f7b88afd5a1bcb05c66068df2dd64b08a217587798d5d213d0bbc19029024b80 AS goreleaser-bin
 
 # released binaries, fetched rather than compiled, so no check waits on a
 # toolchain build. The downloads are a linear chain: bumping an earlier tool
@@ -65,7 +57,9 @@ COPY --from=goreleaser-bin /usr/bin/goreleaser /usr/local/bin/goreleaser
 
 # the Go toolchain and the module graph. Deliberately NOT downstream of `tools`:
 # a linter bump must not re-download the modules.
-FROM golang:${GO_VERSION} AS deps
+# The image ships GOTOOLCHAIN=local, so a go.mod that declares a newer Go fails
+# the download here instead of fetching a toolchain behind the pinned digest.
+FROM golang:1.27.5@sha256:6db9523eb7ed8157357b9730693b4f860d7b087b22b3beda68c31f222a90f3c4 AS deps
 ENV CGO_ENABLED=1
 WORKDIR /src
 COPY go.mod go.sum ./
@@ -124,9 +118,7 @@ RUN --mount=type=cache,target=/root/.cache/go-build,id=nvidia_gpu_exporter/go-bu
     --mount=type=cache,target=/go/pkg,id=nvidia_gpu_exporter/go-pkg \
     go run ./hack/gen-docs -check
 
-FROM node:${NODE_VERSION}-alpine AS lint-markdown
-ARG MARKDOWNLINT_VERSION
-RUN npm install --global markdownlint-cli@${MARKDOWNLINT_VERSION}
+FROM ghcr.io/igorshubovych/markdownlint-cli:v0.50.1@sha256:a5c590cf2782823187f45dc49c40c0e51c7343133b0a3a49b293767e58f88767 AS lint-markdown
 WORKDIR /src
 COPY . .
 # --dot: without it the tracked markdown under .github/ is skipped entirely
