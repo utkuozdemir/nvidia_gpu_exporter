@@ -237,7 +237,7 @@ Other things that are easy to trip over:
 `task fmt` applies the formatters and runs `hack/gen-docs`, and `task docs` additionally regenerates the chart README via `helm-docs`.
 The individual `task lint:*` targets are the ones to reach for while iterating, since the full set needs several external tools installed.
 
-The Go toolchain version is pinned in `go.mod` and CI reads it from there, so there is one place to change it.
+The Go toolchain version is pinned in `go.mod` and, by digest, in `hack/dev.Dockerfile`, and Renovate updates both in one group.
 Linting is `golangci-lint` configured to enable linters by default and disable a short, individually-justified list; new code is expected to satisfy it instead of accumulating suppressions.
 
 GitHub CodeQL scans the repository through the default setup, which is configured in the repository settings rather than a workflow file, so nothing in the checkout records it.

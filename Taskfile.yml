@@ -7,8 +7,8 @@ version: "3"
 # toolchain on macOS excludes from the build entirely, so a host linter reports
 # success without having read those files at all.
 #
-# The Go version comes from go.mod, so the toolchain cannot drift from what the
-# module declares.
+# The Go image digest is pinned in hack/dev.Dockerfile and kept in sync with
+# go.mod by Renovate. GOTOOLCHAIN=local inside the image catches drift.
 
 vars:
   TOOLS_RUN: >-
@@ -30,7 +30,6 @@ tasks:
       # runs instead of recompiling the world every time.
       - >-
         docker buildx build -f hack/dev.Dockerfile
-        --build-arg GO_VERSION="$(sed -n 's/^go //p' go.mod)"
         --target fmt --load --tag nvidia-gpu-exporter-tools:local .
       # Both go fix and the linter's analysis pass read only the files their
       # build tags and target platform select, so each needs the two
@@ -128,7 +127,6 @@ tasks:
     cmds:
       - >-
         docker buildx build -f hack/dev.Dockerfile
-        --build-arg GO_VERSION="$(sed -n 's/^go //p' go.mod)"
         --target fmt --load --tag nvidia-gpu-exporter-tools:local .
       - |
         set -eu
@@ -156,7 +154,6 @@ tasks:
     cmds:
       - >-
         docker buildx build -f hack/dev.Dockerfile
-        --build-arg GO_VERSION="$(sed -n 's/^go //p' go.mod)"
         --target fmt --load --tag nvidia-gpu-exporter-tools:local .
       - "{{.TOOLS_RUN}} go run ./hack/gen-docs"
       - task: chart:docs
@@ -174,7 +171,6 @@ tasks:
     cmds:
       - >-
         docker buildx build -f hack/dev.Dockerfile
-        --build-arg GO_VERSION="$(sed -n 's/^go //p' go.mod)"
         --target {{.TARGET}} .
 
   release:

@@ -67,5 +67,5 @@ The exporter reads GPU metrics from the NVIDIA driver library (`libnvidia-ml` / 
 - The parsers: fuzz targets, run with `task test:fuzz`. The seed corpora are replayed by every `task test` run.
 - The end-to-end behavior: the integration suite runs the real exporter against recorded `nvidia-smi` output from every GPU in the corpus and compares the result byte for byte.
 - The code: golangci-lint (including gosec) on every pull request and push to the main branch, plus the race detector in the tests. GitHub CodeQL scans through the repository's default setup, on pull requests and weekly.
-- The supply chain: OpenSSF Scorecard scores the repository weekly, from the outside. The README badge links the current score.
+- The supply chain: OpenSSF Scorecard runs from `.github/workflows/scorecard.yml`, publishes results to the Scorecard API and uploads findings to the security tab. The README badge links the current score.
 - The releases: the verification commands in the install guide are run manually after a release. Nothing automates that yet.
