@@ -23,7 +23,7 @@
 # Because golang is pinned by digest, Renovate groups it with go.mod and
 # GOTOOLCHAIN=local inside the image catches any drift.
 # renovate: depName=golangci/golangci-lint datasource=github-releases
-ARG GOLANGCI_LINT_VERSION=2.15.0
+ARG GOLANGCI_LINT_VERSION=2.16.0
 # renovate: depName=mvdan/sh datasource=github-releases
 ARG SHFMT_VERSION=3.15.0
 # renovate: depName=grafana/dashboard-linter datasource=github-releases
