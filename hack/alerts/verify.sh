@@ -12,7 +12,7 @@ set -euo pipefail
 # renovate: depName=alpine/helm datasource=docker
 HELM_IMAGE=alpine/helm:4.3.3
 # renovate: depName=mikefarah/yq datasource=docker
-YQ_IMAGE=mikefarah/yq:4.54.3
+YQ_IMAGE=mikefarah/yq:4.55.1
 # renovate: depName=prom/prometheus datasource=docker
 PROM_IMAGE=prom/prometheus:v3.17.0
 
