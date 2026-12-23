@@ -31,10 +31,10 @@ ARG DASHBOARD_LINTER_VERSION=0.5.2
 # the single declaration of the goreleaser version: the workflows read it from
 # here rather than carrying their own, so the version that validates the release
 # config is always the version that performs the release
-ARG GORELEASER_VERSION=v2.20.6
+ARG GORELEASER_VERSION=v2.20.7
 
 FROM koalaman/shellcheck:v0.12.0@sha256:58f379f5dc85dd049c9795f66706745f7cf9c8638f5149f4a5b87c0d42de4149 AS shellcheck-bin
-FROM goreleaser/goreleaser:${GORELEASER_VERSION}@sha256:c936fa7223dad39e2f0dfee643bfc14d14a55acc96ae8a7bc68f02633e24a223 AS goreleaser-bin
+FROM goreleaser/goreleaser:${GORELEASER_VERSION}@sha256:c489b310547c51db587a9dee3650d5129b5a63ba10c11d61b96ec30e7d1b96e6 AS goreleaser-bin
 
 # released binaries, fetched rather than compiled, so no check waits on a
 # toolchain build. The downloads are a linear chain: bumping an earlier tool
